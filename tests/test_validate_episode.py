@@ -223,3 +223,41 @@ class TestTopicRepeat(unittest.TestCase):
         b = self.ep("ep-002", "How a pressure cooker cooks faster")
         c = self.ep("ep-003", "How a pressure cooker cooks faster", channel="c2")
         self.assertEqual(ve.check_topic_repeat(b, [a, c]), [])
+
+
+class TestSpeakingRate(unittest.TestCase):
+    """Before TTS the word range follows the channel's real speaking rate (seri30-01: 123 words ran 66 s)."""
+
+    def prev(self, n=3, words=108, vo=60.0):
+        return [{"script": make_script(words), "vo_duration": vo, "id": f"ep-00{i}"} for i in range(n)]
+
+    def test_measured_rate_tightens_before_tts(self):
+        ep = make_valid()
+        ep.pop("vo_duration", None)
+        ep["script"] = make_script(140)          # fine at the English default 150 wpm (56 s)
+        self.assertFalse(has_error(validate(ep), "script"))
+        errs = validate(ep, previous=self.prev())  # channel really speaks ~108 wpm -> ~78 s
+        self.assertTrue(has_error(errs, "script"))
+        self.assertIn("measured on earlier episodes", " ".join(errs))
+
+    def test_too_few_measured_episodes_keeps_default(self):
+        self.assertIsNone(ve.measured_wpm(self.prev(n=2)))
+
+    def test_channel_script_wpm_wins(self):
+        ep = make_valid()
+        ep.pop("vo_duration", None)
+        rules = ve.calibrate(ve.script_rules("en"), ep, {"script_wpm": 100}, self.prev(words=140))
+        self.assertEqual(rules["wpm"], 100)
+        self.assertEqual(rules["max_words"], 98)
+
+    def test_skipped_once_voiceover_exists(self):
+        ep = make_valid()
+        ep["vo_duration"] = 55.0
+        rules = ve.calibrate(ve.script_rules("en"), ep, None, self.prev())
+        self.assertEqual(rules["wpm"], 150)
+
+    def test_faster_voice_never_loosens(self):
+        ep = make_valid()
+        ep.pop("vo_duration", None)
+        rules = ve.calibrate(ve.script_rules("en"), ep, None, self.prev(words=170))
+        self.assertEqual(rules["max_words"], ve.script_rules("en")["max_words"])

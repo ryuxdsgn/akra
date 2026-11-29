@@ -38,7 +38,7 @@ Schedule publishing in the channel's `posting_slots`, which are local times in t
 The schedule is sent through the API (`--schedule`, see below); if you must do it manually, use the **Schedule** feature in YouTube Studio. Adjust the slots after looking at "When your viewers are on YouTube" in Analytics.
 
 ## Other platforms (if `platforms` in the Channel Profile contains `facebook` / `tiktok`)
-The same MP4 (1080×1920, 30–60 s) is used on all platforms. Because TikTok and Facebook buttons are bigger than YouTube's, important text stays in the combined safe area: **x 90–900, y 160–1330** (the caption at y 1185 is already safe).
+The same MP4 (1080×1920, 30–60 s; drama format up to 178 s) is used on all platforms. Because TikTok and Facebook buttons are bigger than YouTube's, important text stays in the combined safe area: **x 90–900, y 160–1330** (the caption at y 1185 is already safe).
 Make a per-platform package in the Episode Package (`platform_copy`), from the same content:
 - **Facebook Reels:** caption of 1–2 sentences + 3–5 hashtags; for older audiences a direct call to action ("Try it with me!"). No `#shorts`.
 - **TikTok:** caption ≤ 150 characters, 3–5 hashtags (e.g. `#homeworkout #seniorhealth #fyp`), no `#shorts`. Turn on the **AI-generated** label if `ai_disclosure` is true.

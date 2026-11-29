@@ -33,7 +33,7 @@ Before starting, **load the `hyperframes` skill** (and `hyperframes-cli`, `media
   - The result is `voiceover.mp3` + `transcript.json` with **per-word timing from Kokoro**, so whisper is not needed. Several `--voice` values at once produce one take per voice to compare.
   - The script checks that the words in the TTS text match the script exactly (so captions fit), trims Kokoro's built-in pauses, then adds varied pauses between lines (longer after long sentences, `?` or `:`). Emotion tags at the start of a line (`[tense]`, `[awe]`, …, see script.md) set the pace and pause of that line. Listen first: if a line sounds flat at an important moment, add or change a tag, do not raise `--speed` for the whole video.
   - Light (fine for an 8 GB Mac). Big models like Chatterbox need 16 GB+ RAM.
-  - Play the result for the user (`open render/<channel-id>/<ep-id>/assets/voiceover.mp3`) and ask for approval before the build.
+  - Play the result for the user (`open render/<channel-id>/<ep-id>/assets/voiceover.mp3`) and ask for approval before the build (see "Voice preview before the build" below).
 - **ElevenLabs (fallback, paid plan only for monetized channels):**
   - Key in `.env` at the project root (`ELEVENLABS_API_KEY=...`, already in `.gitignore`). The user fills it in; never ask for the key to be pasted in chat.
   - `python3 scripts/elevenlabs_tts.py voices` / `models`, then `python3 scripts/elevenlabs_tts.py tts channels/<id>/episodes/<ep>.json --out render/<channel-id>/<ep-id>/assets --text-file <tts.txt> --takes 2`. Every take uses the user's character quota.
@@ -43,6 +43,19 @@ Before starting, **load the `hyperframes` skill** (and `hyperframes-cli`, `media
   - About 1.5 minutes per line on an M1 8 GB (peak ~6 GB per line, which is why it runs per line). Close heavy apps first.
   - Word timing comes from whisper (`hyperframes transcribe`, channel language); lines whose word count does not match use an estimate and are reported, so check those captions.
 - **ElevenLabs cast (channel with several characters):** one voice per character. `python3 skills/akra/scripts/elevenlabs_tts.py cast <ep.json> --out render/<channel>/<ep>/assets --text-file channels/<id>/episodes/<ep>-assets/tts.txt --speed 1.06`; lines start with `NARRATOR:`/`<CHARACTER NAME>:` (names from `voice.cast`; untagged lines go to the first cast entry), `[pause N]` for N seconds of silence (e.g. between counted reps). The transcript has a `speaker` field for per-character lip-sync. Very short lines in an Indonesian channel can sound like Malay: regenerate them with `--lang id --lang-lines <line numbers, starting at 0>`; other lines stay from the cache.
+- **Pronunciation dictionary (per channel):** words the voice says wrong (abbreviations, slang, brand names) go in `channel.json` → `voice.pronunciations`, a map of written → spoken, e.g. `{"HP": "hape", "HP-nya": "hapenya"}`. `elevenlabs_tts.py` (`tts`, `cast`, `preview`) and `kokoro_tts.py` apply it to every line automatically: whole words only (a hyphenated form needs its own entry), case-sensitive, longest entry first. Captions and the word check keep the written form. For a one-off, write it inline in `tts.txt`: `HP{hape}`. With Kokoro keep the spoken form one word. `validate-channel` checks the map.
+- **Voice preview before the build (required):** right after TTS and before any scene work, send the user a short voice preview and wait for their OK on the voice. This matters most when a voice, a cast member or the model changes.
+  - Cast: `python3 skills/akra/scripts/elevenlabs_tts.py preview <ep.json> --out render/<channel>/<ep>/assets --text-file <tts.txt> [--lines 2]` renders the first 1–2 lines of each cast voice into `assets/voice_preview.mp3` (cached, so the full `cast` run re-uses them).
+  - One voice: send the first 10–15 s of `voiceover.mp3` (`ffmpeg -i voiceover.mp3 -t 15 voice_preview.mp3`), or the full voiceover.
+  - Build only after the OK. A rejected voice costs one TTS run; a rejected voice after the build costs the whole build.
+- **Voice finishing (optional, cast voiceovers):** `python3 skills/akra/scripts/voice_fx.py render/<channel>/<ep>/assets --text-file <tts.txt>` runs after `cast` and before the build. It needs no downloads and makes no paid calls.
+  - What it does: each speaker gets their own tone (EQ, light compression), each room gets its own small echo, and a very quiet room tone fills the pauses.
+  - Rooms: put `# @room <name>` comment lines in `tts.txt`. TTS skips comments, and the room applies to the lines below the marker.
+  - Settings: `channel.json` → `voice.fx` sets the speakers (`highpass`, `bass_db`, `presence_db`, `treble_db`, `lowpass`, `comp`) and maps rooms to presets (`dry`, `small`, `medium`, `tile`, `open`, optional `tone_db`).
+  - Re-running: the first run saves the take as `voiceover_raw.mp3`, and every run starts again from it, so tune and re-run freely.
+  - Timing: word timings never move, so captions and lip-sync stay valid.
+  - Use it to make the voices sound like they are in the room. It is not a way to hide that a voice is synthetic.
+  - Listen to the result before the build.
 - **Other TTS / manual:** save the MP3 as `render/<channel-id>/<ep-id>/assets/voiceover.mp3`, then transcribe it to get **per-word timing** (see the `media-use` skill) and save it as `assets/transcript.json`.
 - Adjust `t_start`/`t_end` in `shots[]` to the real word timing, fill `vo_duration` with the MP3 duration (ffprobe), then validate again.
 - Captions use the script text, not the whisper text; match words to timing by **position** (whisper can mishear, e.g. "used" → "use").
@@ -94,6 +107,12 @@ Before starting, **load the `hyperframes` skill** (and `hyperframes-cli`, `media
   - **IDs must be unique:** a character's id must not equal a pill/banner id (e.g. pill `{p}-dw` + character `{p}-wr`), because `fade()` on the pill would also hide the character.
   - A character does not replace the object being explained: they point at, hold or react to it.
   - If `references/` holds a `rig*.md` file, follow it for the rig API.
+- **Character timing "on twos" (optional, only with a rig that supports it; see its `rig*.md`).** Hand-drawn look: each character drawing holds for 2 frames at 30 fps while everything else stays smooth.
+  - Turn it on per channel with `channel.json` → `brand.motion: "twos"`, or per episode with `"motion": "twos"` (or `"ones"`) in the Episode Package; the episode value wins. `hf.motion_tag()` writes the flag into `index.html`; the default `"ones"` writes nothing, so existing episodes build byte-identical.
+  - On twos: the character's pose, face, blink, lip sync and the props the rig draws, plus the character's own travel when it uses `serieskit.char_move_js()` / `twos_ease()` (walking on the character wrapper, a prop overlay tweened next to a hand). Travel follows the drawings so a planted foot never slides on the odd frame.
+  - Smooth at 30 fps: camera (`cam`, `creep`, `punch`, `kick`, `glide`, `push`), captions and word highlights, serieskit cards and pills, `cues.py` cues, ambient effects, Three.js. Never use `twos_ease` on a camera move.
+  - `qa_render` needs no change: the flicker and pop rows only flag a frame that differs from BOTH neighbours, and a 2-frame hold always equals one of them. `serieskit.on_twos(t)` is the same snap in Python.
+  - Verify with `snapshot --range <t>,<t+0.2333> --frames 8 --no-end`: the characters change only every 2nd frame, the camera and captions every frame.
 - `stock` shots (if any) are added as media clips from `assets/`, with the source credit in the description.
 
 ## 3. Required layers (same in every episode)
@@ -114,6 +133,7 @@ Measured on fast animated story shorts; viewers read a dead frame as a freeze.
 - **Moves between framings:** `sk.glide(p, eid, t, d, x=, y=, scale=)` uses smootherstep over 18-40 frames. Hard cuts are only for big jumps (another place or time).
 - **Timing:** a visual reaction lands 0-3 frames before its word: `sk.lead(at(shot, "word"))`.
 - Foreground props (a plant, a door frame or a shoulder in the near layer) in about 1/3 of shots add depth.
+- Cartoon rooms can add an opt-in living background (dust in the window light, cloud drift, curtain / plant sway, steam on hot drinks): `brand.ambient` in `channel.json`, see `references/lighting.md` "Ambient". It stays smooth and loops with the video.
 - Three.js scenes follow the same rules inside `update(t)`: the camera creeps or orbits during a hold and never stops dead.
 
 ## 4. QA before render
@@ -140,6 +160,14 @@ Measured on fast animated story shorts; viewers read a dead frame as a freeze.
 
 ## 5. Render
 - **Serial:** only one episode is built, snapshotted or rendered at a time (Mac 8 GB RAM). For several episodes, finish one (render + QA PASS + validation `OK`) before starting the next.
+- **Render budget: at most 2 full renders per episode** (the first render and one fix render; a user revision round may add one more). A full render takes about 9 minutes on 8 GB, and trying fixes by re-rendering wastes most of the build time. So:
+  - Every fix is tried and checked with snapshots first, never with a render.
+  - Visual fixes (pose, overlap, prop, text, camera): `snapshot --at <times> --no-end` at the changed moments, then look at them.
+  - Motion fixes and one-frame flicker or pop: dense snapshot of that window only, every frame: `snapshot --range <t-1>,<t+1> --frames 60 --no-end`. Look for the gap or blink frame by frame before rendering.
+  - Cut, transition and seam fixes: `snapshot --review` (5-frame strip around every cut).
+  - Duration or voice changes: rebuild the audio and check its length with ffprobe (`vo_duration` ≤ the channel's max) before rendering.
+  - Collect every fix from one QA pass, verify them all with snapshots, then render once.
+  - If a `qa_render` FAIL remains after the second render, do not keep rendering: report it, with the timestamp, to the main session or the user.
 - Render MP4 **1080×1920**, 30 fps, to `render/<channel-id>/<ep-id>/renders/`.
 - QA after render, one command: `python3 skills/akra/scripts/qa_render.py render/<channel-id>/<ep-id> --strip <seconds of a moving scene>`.
   - This script checks loudness (-15.5..-12.5 LUFS, peak ≤ -0.9 dB), loop SSIM (≥ 0.95), duration against `vo_duration`, format 1080×1920 30 fps + audio, and no silence > 1.2 seconds.
@@ -148,6 +176,7 @@ Measured on fast animated story shorts; viewers read a dead frame as a freeze.
   - The metrics block at the top of `REVIEW.md` is written or updated; the notes below it stay safe.
   - Exit 1 on any FAIL: fix, then render again.
   - The 6-frame strip (`renders/strip_<t>s.png`) must be **looked at** to check motion smoothness.
+- **Close-up sheet (required before sending the video to the user):** `python3 skills/akra/scripts/closeup_sheet.py render/<channel-id>/<ep-id> --channel <id>` reads the newest MP4 in `renders/` (no re-render) and writes `renders/closeup_sheet.jpg`: 2× crops with time labels of every hand grip on a prop (at the grip change and mid-grip), shoulder/collar moments during arm or shoulder motion, body contact with furniture (seated or lying), far-side limbs, and the first and last frame. On episodes whose characters pose QA can read (a `rig*.md` rig), times and crop boxes are picked from the cast data through the scene camera; otherwise, or to add moments, pass `--times 3.2,8.7` and `--boxes x,y,w,h;...`. The reviewer **looks at every crop**: near hand shows its back, far hand's fingers in front of the prop, no prop through a hand, no skin gap at the collar, the body sits or lies ON the surface, far limbs stay behind the torso and the furniture, first frame = last frame. Write "close-up sheet: checked, <findings>" in `REVIEW.md`.
 - Write below the `REVIEW.md` metrics block: creative decisions, fixes made during QA, the weakest shot and credits.
 - Change the episode status to `edited`.
 - **The user watches and approves** before moving on to `package`. Revisions go back to step 2.

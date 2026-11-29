@@ -28,6 +28,15 @@ Emotion (audio tags, Eleven v3/v4 only): put tags in square brackets in the text
 "HOST: [teasing, warm] Just one? Start small!" or "[whispers] It is still running." Tags are sent to
 ElevenLabs but never count as script words and never reach the transcript/captions. On other models the
 tags are stripped (with a warning). "[pause N]" stays a pause, not a tag.
+Pronunciation: "HP{hape}" in the text is shown as HP (captions) and spoken as "hape"; channel.json ->
+voice.pronunciations = {"HP": "hape", "HP-nya": "hapenya"} does the same for every line automatically
+(whole word, case-sensitive, longest first; see pronounce.py). A line starting with "#" is a comment.
+
+Voice preview (before any scene work, send it to the user and build only after they OK the voice):
+  python3 elevenlabs_tts.py preview <episode.json> --out render/<channel>/ep-001/assets --text-file tts.txt [--lines 1]
+renders the first N lines of EACH cast voice (cache shared with `cast`, so the full take later re-uses them) into
+assets/voice_preview.mp3 (+ voice_preview.json word timings; `voice_fx.py <assets> --text-file tts.txt --stem voice_preview`
+gives it the same speaker tone and room sound as the final take).
 """
 import argparse
 import base64
@@ -39,6 +48,9 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pronounce  # noqa: E402
 
 API = "https://api.elevenlabs.io/v1"
 
@@ -133,11 +145,13 @@ def tts(a):
         sys.exit("need --voice-id and --model (or voice.voice_id / voice.model_id in channel.json)")
     text = open(a.text_file, encoding="utf-8").read() if a.text_file else ep["script"]
     text = re.sub(r"\s*\([^)]*\)", "", text) if a.strip_hints else text   # drop pronunciation hints
+    text = pronounce.apply(text, pronounce.table_from_voice(voice))         # channel dictionary -> WORD{spoken}
     if _AUDIO_TAG.search(text) and not supports_tags(model):
         print(f"! {model} has no audio tags: tags removed")
         text = strip_tags(text)
     script_words = [norm(w) for w in ep["script"].split() if re.search(r"[A-Za-z0-9]", w)]
-    text_words = [norm(w) for w in strip_tags(text).split() if re.search(r"[A-Za-z0-9]", w)]
+    text_words = [norm(w) for w in _shown(strip_tags(text)).split() if re.search(r"[A-Za-z0-9]", w)]
+    text = _spoken(text)
     if script_words != text_words:
         for k, (x, y) in enumerate(zip(script_words, text_words)):
             if x != y:
@@ -187,11 +201,17 @@ def _one_letter_apart(a, b):
     return any(long_[:i] + long_[i + 1:] == short for i in range(len(long_)))
 
 
+_shown = pronounce.shown      # WORD{spoken} -> WORD (script/captions)
+_spoken = pronounce.spoken    # WORD{spoken} -> spoken (sent to the TTS, e.g. HP{hape} so ElevenLabs says 'hape', not English letters)
+
+
 def cast_lines(text, cast):
     """[(speaker, text, pause_after_s)] from a tagged text file; untagged lines go to the first cast entry."""
     first = next(iter(cast))
     out = []
     for ln in text.split("\n"):
+        if ln.lstrip().startswith("#"):         # comment line (notes for the editor, not spoken)
+            continue
         m = _PAUSE.match(ln)
         if m:
             if out:
@@ -222,53 +242,84 @@ def _pcm(mp3_bytes):
                           input=mp3_bytes, capture_output=True, check=True).stdout
 
 
-def cast_tts(a):
+def _cast_setup(a):
+    """(episode, cast, model, lines, script_words) for cast/preview; lines are [speaker, spoken text, pause]."""
     ep = json.load(open(a.episode))
     voice = channel_voice(a.episode, ep)
     cast, model = voice.get("cast") or {}, a.model or voice.get("model_id")
     if not cast or not model:
         sys.exit("need voice.cast and voice.model_id in channel.json")
-    lines = cast_lines(open(a.text_file, encoding="utf-8").read(), cast)
+    table = pronounce.table_from_voice(voice)             # channel.json -> voice.pronunciations, applied to every line
+    lines = [[spk, pronounce.apply(say, table), p] for spk, say, p in cast_lines(open(a.text_file, encoding="utf-8").read(), cast)]
     if any(_AUDIO_TAG.search(say) for _, say, _ in lines) and not supports_tags(model):
         print(f"! {model} has no audio tags: tags removed")
         lines = [[spk, strip_tags(say), p] for spk, say, p in lines]
     script_words = [norm(w) for w in ep["script"].split() if re.search(r"[A-Za-z0-9]", w)]
-    text_words = [norm(w) for _, say, _ in lines for w in strip_tags(say).split() if re.search(r"[A-Za-z0-9]", w)]
+    text_words = [norm(w) for _, say, _ in lines for w in _shown(strip_tags(say)).split() if re.search(r"[A-Za-z0-9]", w)]
+    lines = [[spk, _spoken(say), p] for spk, say, p in lines]       # pronunciation overrides: WORD{spoken} is shown as WORD (captions) and spoken as `spoken`
     if script_words != text_words:
         k = next((i for i, (x, y) in enumerate(zip(script_words, text_words)) if x != y), min(len(script_words), len(text_words)))
         sys.exit(f"text differs from the episode script at word {k} ({len(text_words)} vs {len(script_words)} words)")
+    return ep, cast, model, lines, script_words
+
+
+def _cast_line(a, cast, model, lines, i, cache):
+    """One cast line through ElevenLabs (or the cache): (trimmed pcm, words relative to the segment, characters billed)."""
+    spk, say, _ = lines[i]
+    v = cast[spk]
+    settings = {"stability": v.get("stability", a.stability), "similarity_boost": v.get("similarity", a.similarity)}
+    if "style" in v:
+        settings["style"] = v["style"]
+    if v.get("speed", a.speed) != 1.0:
+        settings["speed"] = v.get("speed", a.speed)
+    body = {"text": say, "model_id": model, "voice_settings": settings, "seed": a.seed + i,
+            "previous_text": lines[i - 1][1] if i and lines[i - 1][0] == spk else None,
+            "next_text": lines[i + 1][1] if i + 1 < len(lines) and lines[i + 1][0] == spk else None}
+    if a.lang and (a.lang_lines is None or i in a.lang_lines):
+        body["language_code"] = a.lang          # very short lines ("Two, open up.", "Relax.") can drift to a neighbouring language
+    body = {k: x for k, x in body.items() if x is not None}
+    key = hashlib.sha1(json.dumps([v["voice_id"], body], sort_keys=True).encode()).hexdigest()[:16]
+    hit = os.path.join(cache, key + ".json")
+    used = 0
+    if os.path.exists(hit):
+        r = json.load(open(hit))
+    else:
+        r = call("POST", f"/text-to-speech/{v['voice_id']}/with-timestamps", body, "?output_format=mp3_44100_128")
+        json.dump(r, open(hit, "w"))
+        used = len(say)          # audio tags are billed as characters too
+    seg = _pcm(base64.b64decode(r["audio_base64"]))
+    lw = words_from_alignment(r.get("alignment") or r["normalized_alignment"])
+    head = max(0.0, lw[0]["start"] - 0.05) if lw else 0.0
+    tail = min(len(seg) / 2 / SR, (lw[-1]["end"] + 0.15) if lw else len(seg) / 2 / SR)
+    seg = seg[int(head * SR) * 2:int(tail * SR) * 2]
+    return seg, [dict(w, start=w["start"] - head, end=w["end"] - head) for w in lw], used
+
+
+def place_words(lw, t, spk, line):
+    """Words of one cast line on the episode timeline; `line` is the spoken-line index (voice_fx uses it per line)."""
+    return [{"text": w["text"], "start": round(t + w["start"], 3), "end": round(t + w["end"], 3), "speaker": spk, "line": line}
+            for w in lw]
+
+
+def preview_lines(lines, n=1):
+    """Indices of the first n lines of every speaker, in script order (the voice preview)."""
+    seen, out = {}, []
+    for i, (spk, _, _) in enumerate(lines):
+        if seen.get(spk, 0) < n:
+            seen[spk] = seen.get(spk, 0) + 1
+            out.append(i)
+    return out
+
+
+def cast_tts(a):
+    ep, cast, model, lines, script_words = _cast_setup(a)
     cache = os.path.join(a.out, ".eleven-cache")
     os.makedirs(cache, exist_ok=True)
     pcm, words, t, used = b"", [], 0.0, 0
     for i, (spk, say, pause) in enumerate(lines):
-        v = cast[spk]
-        settings = {"stability": v.get("stability", a.stability), "similarity_boost": v.get("similarity", a.similarity)}
-        if "style" in v:
-            settings["style"] = v["style"]
-        if v.get("speed", a.speed) != 1.0:
-            settings["speed"] = v.get("speed", a.speed)
-        body = {"text": say, "model_id": model, "voice_settings": settings, "seed": a.seed + i,
-                "previous_text": lines[i - 1][1] if i and lines[i - 1][0] == spk else None,
-                "next_text": lines[i + 1][1] if i + 1 < len(lines) and lines[i + 1][0] == spk else None}
-        if a.lang and (a.lang_lines is None or i in a.lang_lines):
-            body["language_code"] = a.lang          # very short lines ("Two, open up.", "Relax.") can drift to a neighbouring language
-        body = {k: x for k, x in body.items() if x is not None}
-        key = hashlib.sha1(json.dumps([v["voice_id"], body], sort_keys=True).encode()).hexdigest()[:16]
-        hit = os.path.join(cache, key + ".json")
-        if os.path.exists(hit):
-            r = json.load(open(hit))
-        else:
-            r = call("POST", f"/text-to-speech/{v['voice_id']}/with-timestamps", body, "?output_format=mp3_44100_128")
-            json.dump(r, open(hit, "w"))
-            used += len(say)          # audio tags are billed as characters too
-        seg = _pcm(base64.b64decode(r["audio_base64"]))
-        lw = words_from_alignment(r.get("alignment") or r["normalized_alignment"])
-        head = max(0.0, lw[0]["start"] - 0.05) if lw else 0.0
-        tail = min(len(seg) / 2 / SR, (lw[-1]["end"] + 0.15) if lw else len(seg) / 2 / SR)
-        seg = seg[int(head * SR) * 2:int(tail * SR) * 2]
-        for w in lw:
-            words.append({"text": w["text"], "start": round(t + w["start"] - head, 3), "end": round(t + w["end"] - head, 3),
-                          "speaker": spk})
+        seg, lw, u = _cast_line(a, cast, model, lines, i, cache)
+        used += u
+        words += place_words(lw, t, spk, i)
         nxt = lines[i + 1][0] if i + 1 < len(lines) else None
         gap = line_gap(say, spk, nxt) + pause if nxt else 0.0
         pcm += seg + b"\0\0" * int(gap * SR)
@@ -287,6 +338,26 @@ def cast_tts(a):
     if len(words) != len(script_words):
         print(f"! {len(words)} timed words vs {len(script_words)} script words (check before using)")
     print(f"take {a.take}: {mp3}  {t:.2f}s  {len(words)} words  ({used} characters billed this run)")
+
+
+def preview(a):
+    """Short voice check before the build: the first --lines lines of each cast voice in one mp3 (0.6 s apart)."""
+    _ep, cast, model, lines, _sw = _cast_setup(a)
+    cache = os.path.join(a.out, ".eleven-cache")
+    os.makedirs(cache, exist_ok=True)
+    pcm, used, words = b"", 0, []
+    for i in preview_lines(lines, a.lines):
+        seg, lw, u = _cast_line(a, cast, model, lines, i, cache)
+        used += u
+        words += place_words(lw, len(pcm) / 2 / SR, lines[i][0], i)     # line = index in tts.txt, so voice_fx finds its room
+        pcm += seg + b"\0\0" * int(0.6 * SR)
+        print(f"{lines[i][0]}: {lines[i][1]}", flush=True)
+    mp3 = os.path.join(a.out, "voice_preview.mp3")
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "s16le", "-ac", "1", "-ar", str(SR), "-i", "pipe:0", "-b:a", "128k", mp3],
+                   input=pcm, check=True)
+    json.dump(words, open(os.path.join(a.out, "voice_preview.json"), "w"), indent=2, ensure_ascii=False)
+    print(f"voice preview: {mp3}  {len(pcm) / 2 / SR:.1f}s  ({used} characters billed; the full `cast` run re-uses these lines)")
+    print("Send it to the user and build only after they OK the voice.")
 
 
 def main():
@@ -317,9 +388,23 @@ def main():
     c.add_argument("--lang", help="ISO 639-1 language_code to force (e.g. id), so short lines do not drift to a neighbour language")
     c.add_argument("--lang-lines", type=lambda x: {int(k) for k in x.split(",")},
                    help="only these 0-based line numbers get --lang (others keep their cached take)")
+    pv = sub.add_parser("preview", help="first line(s) of each cast voice -> assets/voice_preview.mp3")
+    pv.add_argument("episode")
+    pv.add_argument("--out", required=True)
+    pv.add_argument("--text-file", required=True)
+    pv.add_argument("--lines", type=int, default=1, help="lines per cast voice (1-2)")
+    pv.add_argument("--model")
+    pv.add_argument("--seed", type=int, default=1)
+    pv.add_argument("--stability", type=float, default=0.5)
+    pv.add_argument("--similarity", type=float, default=0.75)
+    pv.add_argument("--speed", type=float, default=1.0)
+    pv.add_argument("--lang")
+    pv.add_argument("--lang-lines", type=lambda x: {int(k) for k in x.split(",")})
     a = ap.parse_args()
     if a.cmd == "cast":
         return cast_tts(a)
+    if a.cmd == "preview":
+        return preview(a)
     if a.cmd == "voices":
         for v in call("GET", "/voices")["voices"]:
             print(f"{v['voice_id']}  {v['name']}  [{v.get('category', '')}]")

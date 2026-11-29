@@ -20,6 +20,9 @@ LANGUAGES = {
     "en": {"wpm": WPM, "min_words": MIN_WORDS, "max_words": MAX_WORDS, "max_title": 60},
     "id": {"wpm": 125, "min_words": 62, "max_words": 125, "max_title": 70},
 }
+# Episode formats (`format` in the episode JSON). short = the default 30-60 s Short; drama = a 3-minute
+# family story. YouTube Shorts and Instagram Reels end at 180 s, so drama narration stays at 135-175 s.
+FORMATS = {"short": (30, 60), "drama": (135, 175)}
 PLATFORMS = ("youtube", "facebook", "tiktok", "instagram")
 MAX_HOOK_WORDS = 10
 
@@ -434,6 +437,54 @@ def count_words(text: str) -> int:
     return len(_WORD.findall(text))
 
 
+def script_rules(lang: str, fmt=None) -> dict:
+    """Script rules for a language and episode format (word range follows the format's seconds)."""
+    rules = dict(LANGUAGES[lang])
+    lo_s, hi_s = FORMATS.get(fmt or "short", FORMATS["short"])
+    rules.update(min_seconds=lo_s, max_seconds=hi_s)
+    if fmt and fmt != "short":
+        rules.update(min_words=math.floor(lo_s * rules["wpm"] / 60), max_words=math.floor(hi_s * rules["wpm"] / 60))
+    return rules
+
+
+MEASURED_MIN = 3        # episodes with a real vo_duration needed before the measured rate is used
+MEASURED_MARGIN = 0.98  # aim a little under the format's max seconds
+
+
+def measured_wpm(previous, fmt="short"):
+    """Median words per minute of the channel's earlier episodes of this format that have a real `vo_duration`
+    (the cast voice plus its pauses), or None when fewer than MEASURED_MIN have one."""
+    rates = []
+    for o in previous or ():
+        vo = o.get("vo_duration") if isinstance(o, dict) else None
+        if (o.get("format", "short") == (fmt or "short") and isinstance(o.get("script"), str)
+                and isinstance(vo, (int, float)) and not isinstance(vo, bool) and vo > 0):
+            rates.append(count_words(o["script"]) / vo * 60)
+    if len(rates) < MEASURED_MIN:
+        return None
+    rates.sort()
+    return rates[len(rates) // 2]
+
+
+def calibrate(rules: dict, ep: dict, profile=None, previous=()) -> dict:
+    """Before the voiceover exists, size the script to the channel's real speaking rate: `script_wpm` in the
+    Channel Profile, else the median measured on earlier episodes. Only ever tightens the word range (a slower
+    voice than the language default), so a script that would run past the format's max seconds is caught before
+    paying for TTS. Once `vo_duration` is known the real duration is checked instead, so this is skipped."""
+    if ep.get("vo_duration") is not None:
+        return rules
+    wpm = (profile or {}).get("script_wpm") if isinstance(profile, dict) else None
+    source = "channel script_wpm"
+    if not isinstance(wpm, (int, float)) or isinstance(wpm, bool) or wpm <= 0:
+        wpm, source = measured_wpm(previous, ep.get("format", "short")), "measured on earlier episodes"
+    if wpm is None or wpm >= rules["wpm"]:
+        return rules
+    out = dict(rules, wpm=wpm, wpm_source=source)
+    out["max_words"] = min(rules["max_words"], math.floor(rules["max_seconds"] * MEASURED_MARGIN * wpm / 60))
+    out["min_words"] = min(rules["min_words"], math.floor(rules["min_seconds"] * wpm / 60))
+    return out
+
+
 def est_seconds(word_count: int, wpm: float = WPM) -> float:
     return word_count / wpm * 60
 
@@ -461,7 +512,8 @@ def _check_script(ep: dict, rules: dict) -> list:
     if not lo <= words <= hi:
         errors.append(
             f"script: {words} words, need {lo}-{hi} "
-            f"(~{est_seconds(words, rules['wpm']):.0f}s, need 30-60s)"
+            f"(~{est_seconds(words, rules['wpm']):.0f}s, need {rules.get('min_seconds', 30)}-{rules.get('max_seconds', 60)}s"
+            + (f" at {rules['wpm']:.0f} wpm, {rules['wpm_source']}" if rules.get("wpm_source") else "") + ")"
         )
     hook_words = count_words(ep["hook"])
     if hook_words == 0 or hook_words > MAX_HOOK_WORDS:
@@ -590,7 +642,10 @@ def validate(ep: dict, language=None, profile=None, previous=(), for_upload=Fals
     lang = language or ep.get("language") or "en"
     if lang not in LANGUAGES:
         return [f"language: {lang!r} not supported, use one of {', '.join(LANGUAGES)}"]
-    rules = LANGUAGES[lang]
+    fmt = ep.get("format", "short")
+    if fmt not in FORMATS:
+        return [f"format: {fmt!r} unknown, use one of {', '.join(FORMATS)}"]
+    rules = calibrate(script_rules(lang, fmt), ep, profile, previous)
     vo = ep.get("vo_duration")
     if vo is not None and (isinstance(vo, bool) or not isinstance(vo, (int, float))
                            or not math.isfinite(vo) or vo <= 0):
@@ -624,6 +679,10 @@ def validate_channel(profile: dict) -> list:
     for key in ("provider", "voice_name"):
         if not isinstance(voice.get(key), str) or not voice[key].strip():
             errors.append(f"voice: {key} is required")
+    pron = voice.get("pronunciations")
+    if pron is not None and (not isinstance(pron, dict) or not all(
+            isinstance(k, str) and k.strip() and " " not in k.strip() and isinstance(v, str) and v.strip() for k, v in pron.items())):
+        errors.append("voice: pronunciations must map one written word to its spoken text, e.g. {\"HP\": \"hape\"}")
     if "render_layout" in profile and profile["render_layout"] != "flat":
         errors.append('render_layout: only "flat" is allowed (omit it for render/<channel-id>/<ep-id>)')
     errors += _check_slots(profile)

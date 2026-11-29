@@ -15,6 +15,7 @@ render/*/assets/*_norm.wav
 channels/
 render/ep-*/
 render/*/ep-*/
+render/*/drama-*/
 render/*/
 !render/_template/
 !render/_template-*/
@@ -45,3 +46,15 @@ AGENTS.local.md
 
 # Private export exclusions (local only)
 .public-export-exclude.txt
+
+# Generated proof sheets and scratch builds (regenerate: library/house/rooms/make_sheet.py, render/_template/model_sheet.py)
+library/house/rooms/*_sheet*.png
+library/house/rooms/*_continuity.png
+library/house/rooms/cache/
+render/_template/lab/*
+!render/_template/lab/style_frames/
+render/_template/lab/style_frames/*
+!render/_template/lab/style_frames/*.cjs
+!render/_template/lab/lentur/
+render/_template/lab/lentur/*
+!render/_template/lab/lentur/defect_log.md

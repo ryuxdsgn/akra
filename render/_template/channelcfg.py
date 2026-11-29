@@ -16,6 +16,13 @@ channel.json keys read here (all optional):
     brand.cap_max_chars                      (default 20 en, 18 id: Indonesian words run longer)
     brand.cap_top                            caption top y in px (default 1185; lower it for full-body cartoon scenes)
     brand.speaker_colors                     {"HOST": "#FF9EBB", ...}: caption colour per transcript speaker
+    brand.outline     "flat" | "tv" | "anime" | "lentur" character outline style of rig34 (default flat; see rig34.js OUTLINES)
+    brand.style       "default" | "lentur" rig34 body style (default "default"; see rig34.js STYLES). "lentur" brings its own outline.
+    brand.motion      "ones" | "twos" rig34 character timing (default "ones"). "twos": characters hold each drawing for 2 frames
+                      at 30 fps; camera, captions, cards, cues stay smooth. An episode JSON "motion" overrides it.
+    brand.ambient     true | {"enabled": true, "sway": "ones"|"twos"|"auto", "seed": 0}: living background (ambient.py:
+                      dust in the window light, light breathing, clouds, curtain/plant sway, steam). Default off. An episode
+                      JSON "ambient" overrides it; env AMBIENT=0/1 overrides both.
 Missing values fall back to a neutral dark look (DEFAULT_COLORS, Montserrat). Set all of brand.colors to keep a
 channel's look fixed when these defaults change.
 """
@@ -94,4 +101,8 @@ def settings(here):
         "cap_max_chars": brand.get("cap_max_chars", CAP_MAX.get(lang, 20)),
         "speaker_colors": brand.get("speaker_colors", {}),
         "cap_top": brand.get("cap_top", 1185),
+        "outline": brand.get("outline"),
+        "style": brand.get("style"),
+        "motion": brand.get("motion"),
+        "ambient": brand.get("ambient"),
     }

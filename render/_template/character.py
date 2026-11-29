@@ -47,3 +47,16 @@ else:
         if name.startswith("__"):
             raise AttributeError(name)
         raise _RigNotIncluded(f"{name}: {_RIG_MISSING}")
+
+# Stage 4 (opt-in): a channel with brand.style "lentur" gets the rig34 cat (cat34.py, same cat_* API); every
+# other channel, and every episode built before, keeps the toon cat above. CAT_RIG34 tells r34kit.stage() which one it is.
+CAT_RIG34 = False
+try:
+    import channelcfg as _cc
+    _style = _cc.settings(str(Path(__file__).resolve().parent)).get("style")
+except Exception:  # no channel (template, tests) or a layout error: keep the toon cat
+    _style = None
+if _style == "lentur":
+    import cat34 as _ny34  # noqa: E402
+    globals().update({k: getattr(_ny34, k) for k in _ny34.EXPORTS})
+    CAT_RIG34 = True

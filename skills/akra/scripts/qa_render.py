@@ -6,8 +6,8 @@
 
 Checks (exit 1 if any FAIL):
   - loudness   integrated -15.5 .. -12.5 LUFS (target ~ -14), true peak <= -0.9 dBFS   (ffmpeg ebur128)
-  - loop       SSIM first frame vs last frame >= 0.95 (Shorts replay seamlessly)         (ffmpeg ssim)
-  - duration   15-60 s, and within 0.6 s of the episode's vo_duration
+  - loop       SSIM first frame vs last frame >= 0.95 (Shorts replay seamlessly; info only for drama) (ffmpeg ssim)
+  - duration   15-60 s (drama format: 90-178 s, under the 180 s Shorts limit), within 0.6 s of vo_duration
   - format     1080x1920, ~30 fps, has an audio stream                                  (ffprobe)
   - silence    no gap of silence longer than 1.2 s after the first second                (ffmpeg silencedetect)
   - style gate the channel's style_approved_on is set (user approved 2-3 sample style frames)
@@ -31,6 +31,18 @@ LUFS = (-15.5, -12.5)
 PEAK_MAX = -0.9
 SSIM_MIN = 0.95
 BEGIN, END = "<!-- qa_render:begin -->", "<!-- qa_render:end -->"
+
+
+DURATION = {"short": (15, 60), "drama": (90, 178)}
+
+
+def duration_range(fmt):
+    return DURATION.get(fmt or "short", DURATION["short"])
+
+
+def loop_required(fmt):
+    """A 3-minute drama ends on its question, not a seamless loop; only Shorts must loop."""
+    return (fmt or "short") == "short"
 
 
 def run(cmd):
@@ -184,7 +196,9 @@ def main():
     if not mp4 or not os.path.exists(mp4):
         sys.exit(f"no render found in {ep_dir}/renders")
     ep_json = os.path.join(root, "channels", a.channel, "episodes", f"{ep_id}.json")
-    vo = json.load(open(ep_json)).get("vo_duration") if os.path.exists(ep_json) else None
+    ep_data = json.load(open(ep_json)) if os.path.exists(ep_json) else {}
+    vo, fmt = ep_data.get("vo_duration"), ep_data.get("format", "short")
+    d_lo, d_hi = duration_range(fmt)
 
     checks = []
 
@@ -199,9 +213,11 @@ def main():
 
     check("loudness", lufs is not None and LUFS[0] <= lufs <= LUFS[1], f"{lufs} LUFS", f"{LUFS[0]}..{LUFS[1]} (target -14)")
     check("true peak", peak is not None and peak <= PEAK_MAX, f"{peak} dBFS", f"<= {PEAK_MAX}")
-    check("loop SSIM", ssim is not None and ssim >= SSIM_MIN, f"{ssim:.3f}" if ssim else "n/a", f">= {SSIM_MIN}")
+    check("loop SSIM", (ssim is not None and ssim >= SSIM_MIN) or not loop_required(fmt), f"{ssim:.3f}" if ssim else "n/a",
+          f">= {SSIM_MIN}" if loop_required(fmt) else "info only (drama)")
     d = info["duration"]
-    check("duration", 15 <= d <= 60 and (vo is None or abs(d - vo) <= 0.6), f"{d:.2f} s" + (f" (vo {vo})" if vo else ""), "15-60 s, ~vo_duration")
+    check("duration", d_lo <= d <= d_hi and (vo is None or abs(d - vo) <= 0.6), f"{d:.2f} s" + (f" (vo {vo})" if vo else ""),
+          f"{d_lo}-{d_hi} s, ~vo_duration")
     check("format", info["width"] == 1080 and info["height"] == 1920 and 29 <= info["fps"] <= 31 and info["audio"],
           f'{info["width"]}x{info["height"]} {info["fps"]} fps audio={info["audio"]}', "1080x1920 30 fps + audio")
     check("silence", not gaps, ", ".join(f"{s:.1f}-{e:.1f}s" if e else f"{s:.1f}s-end" for s, e in gaps) or "none", "no gap > 1.2 s")

@@ -31,7 +31,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from youtube_upload import channel_for, root, token_name  # noqa: E402
+from youtube_upload import channel_for, root, same_client, token_name  # noqa: E402
 
 SCOPES = ["https://www.googleapis.com/auth/yt-analytics.readonly",
           "https://www.googleapis.com/auth/youtube.readonly"]
@@ -49,6 +49,8 @@ def credentials(interactive=True, channel=None):
     r = root()
     tok = os.path.join(r, token_name(channel, "analytics"))
     creds = Credentials.from_authorized_user_file(tok, SCOPES) if os.path.exists(tok) else None
+    if creds and not same_client(creds, r):
+        creds = None                                       # token from the old OAuth client/project
     if creds and creds.expired and creds.refresh_token:
         try:
             creds.refresh(Request())

@@ -18,6 +18,9 @@ Emotion map: a line may start with one emotion tag, e.g. "[tense] The pressure k
 emotion control, so the tag sets that line's pace and the pause after it (EMOTIONS below; tag applies to that
 line only). Tags are never spoken and never count as script words. Unknown tags are read neutrally (warning).
 The words must match the episode script one-to-one so captions line up.
+Pronunciation: "HP{hape}" is shown as HP and spoken as "hape"; channel.json -> voice.pronunciations does the same for
+every line (whole word, case-sensitive, longest first; pronounce.py). Keep the spoken form ONE word, so Kokoro's
+word timings still map one-to-one onto the script.
 """
 import argparse
 import json
@@ -25,6 +28,9 @@ import os
 import re
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pronounce  # noqa: E402
 
 SR = 24000
 BEAT = 0.45          # extra pause after a line followed by a blank line
@@ -130,9 +136,11 @@ def main():
     a = ap.parse_args()
 
     ep = json.load(open(a.episode))
-    text = prepare(open(a.text_file, encoding="utf-8").read() if a.text_file else ep["script"])
+    raw = open(a.text_file, encoding="utf-8").read() if a.text_file else ep["script"]
+    raw = pronounce.apply(raw, pronounce.channel_table(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(a.episode))), "channel.json")))
+    text = prepare(pronounce.spoken(raw))
     script_words = [norm(w) for w in ep["script"].split() if re.search(r"[A-Za-z0-9]", w)]
-    text_words = [norm(w) for w in plain(text).split() if re.search(r"[A-Za-z0-9]", w)]
+    text_words = [norm(w) for w in plain(prepare(pronounce.shown(raw))).split() if re.search(r"[A-Za-z0-9]", w)]
     if script_words != text_words:
         for k, (x, y) in enumerate(zip(script_words, text_words)):
             if x != y:

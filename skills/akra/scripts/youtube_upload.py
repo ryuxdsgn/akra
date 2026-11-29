@@ -34,6 +34,8 @@ import os
 import sys
 
 SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
+# `auth --manage` adds the youtube scope so `reschedule` can change publishAt of an uploaded video
+MANAGE_SCOPES = SCOPES + ["https://www.googleapis.com/auth/youtube"]
 CATEGORY_SCIENCE_TECH = "28"
 
 
@@ -68,13 +70,39 @@ def channel_for(path):
     return {}
 
 
-def credentials(interactive=True, channel=None):
+def same_client(creds, r):
+    """False when the token was issued to another OAuth client than client_secret.json (the project was
+    switched): such a token is not reused, so `auth` logs in again with the new client."""
+    try:
+        d = json.load(open(os.path.join(r, "client_secret.json")))
+        cid = (d.get("installed") or d.get("web") or {}).get("client_id")
+    except (OSError, ValueError):
+        return True
+    return not cid or getattr(creds, "client_id", None) == cid
+
+
+def token_scopes(tok):
+    """Scopes stored in a token file ([] if unreadable)."""
+    try:
+        return json.load(open(tok)).get("scopes") or []
+    except (OSError, ValueError):
+        return []
+
+
+def credentials(interactive=True, channel=None, scopes=None):
+    """Upload credentials. scopes=MANAGE_SCOPES needs a token from `auth --manage`; a token that already has
+    more scopes than asked keeps them (it is loaded with its own scopes), so uploads still work with it."""
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
     from google_auth_oauthlib.flow import InstalledAppFlow
+    scopes = scopes or SCOPES
     r = root()
     tok = os.path.join(r, token_name(channel))
-    creds = Credentials.from_authorized_user_file(tok, SCOPES) if os.path.exists(tok) else None
+    has = token_scopes(tok)
+    creds = (Credentials.from_authorized_user_file(tok, has or SCOPES)
+             if os.path.exists(tok) and set(scopes) <= set(has or SCOPES) else None)
+    if creds and not same_client(creds, r):
+        creds = None                                       # token from the old OAuth client/project
     if creds and creds.expired and creds.refresh_token:
         try:
             creds.refresh(Request())
@@ -83,9 +111,9 @@ def credentials(interactive=True, channel=None):
     if not creds or not creds.valid:
         if not interactive:
             sys.exit(f"not logged in ({token_name(channel)}): run `youtube_upload.py auth"
-                     + (f" --channel channels/{channel['id']}`" if (channel or {}).get("youtube_account") else "`")
-                     + " first")
-        flow = InstalledAppFlow.from_client_secrets_file(os.path.join(r, "client_secret.json"), SCOPES)
+                     + (f" --channel channels/{channel['id']}" if (channel or {}).get("youtube_account") else "")
+                     + (" --manage" if set(scopes) - set(SCOPES) else "") + "` first")
+        flow = InstalledAppFlow.from_client_secrets_file(os.path.join(r, "client_secret.json"), scopes)
         creds = flow.run_local_server(port=0, open_browser=True,
                                       authorization_prompt_message="Opening the browser for Google login...")
     open(tok, "w").write(creds.to_json())
@@ -179,11 +207,33 @@ def upload(a):
     json.dump(ep, open(ep_path, "w"), indent=2, ensure_ascii=False)
 
 
+def reschedule(a):
+    """Move the publishAt of an already uploaded (scheduled, private) video to the package's scheduled_at."""
+    ep_path = os.path.abspath(a.episode)
+    ep = json.load(open(ep_path))
+    vid = ep.get("youtube_video_id")
+    if not vid:
+        sys.exit("episode has no youtube_video_id: upload it first")
+    channel = channel_for(ep_path)
+    status = body_for(ep, "private", True, channel)["status"]
+    print(f"{vid}: publishAt -> {status['publishAt']} ({ep['scheduled_at']})")
+    if a.dry_run:
+        return
+    from googleapiclient.discovery import build
+    yt = build("youtube", "v3", credentials=credentials(interactive=False, channel=channel, scopes=MANAGE_SCOPES))
+    got = yt.videos().update(part="status", body={"id": vid, "status": status}).execute().get("status", {})
+    print(f"rescheduled: https://youtube.com/shorts/{vid}  privacy={got.get('privacyStatus')} publishAt={got.get('publishAt')}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("auth")
     p.add_argument("--channel", help="channels/<id> whose youtube_account to log in to")
+    p.add_argument("--manage", action="store_true", help="also ask the youtube scope (needed by reschedule)")
+    rs = sub.add_parser("reschedule", help="set publishAt of an uploaded video to the package's scheduled_at")
+    rs.add_argument("episode")
+    rs.add_argument("--dry-run", action="store_true")
     u = sub.add_parser("upload")
     u.add_argument("episode")
     u.add_argument("--file")
@@ -194,8 +244,10 @@ def main():
     a = ap.parse_args()
     if a.cmd == "auth":
         channel = channel_for(a.channel) if a.channel else {}
-        credentials(interactive=True, channel=channel)
+        credentials(interactive=True, channel=channel, scopes=MANAGE_SCOPES if a.manage else None)
         print(f"logged in: token saved to {token_name(channel)}")
+    elif a.cmd == "reschedule":
+        reschedule(a)
     else:
         upload(a)
 

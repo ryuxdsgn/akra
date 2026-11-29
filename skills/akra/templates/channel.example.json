@@ -15,6 +15,10 @@
     "voice_name": "am_fenrir",
     "model_id": "hexgrad/Kokoro-82M v1.0",
     "settings": "speed 0.95, lang a (American English)",
+    "pronunciations": {
+      "km": "kilometers",
+      "NASA": "nasa"
+    },
     "license": "Apache-2.0",
     "license_url": "https://huggingface.co/hexgrad/Kokoro-82M",
     "license_checked": "2026-01-01"

@@ -10,6 +10,7 @@
   - `diagram` (**default**): a HyperFrames scene. The `prompt` field holds the scene description: the object, what moves, which arrows/labels appear, and their order.
   - `stock`: licensed, credited footage (e.g. gameplay), only if the channel's style bible allows it. The source credit goes in the description.
 
+- **Staging budget:** at most **one prop interaction** per episode (a handover, a pickup, bending over to take or put something down) unless the story cannot work without more. These beats caused most revision rounds (hands through props, wrong grips, bodies that float off furniture); every extra one needs its own pose lab and close-up check. Prefer a prop that is already in hand at the start, and tell the rest with gesture and face.
 - **Continuity:** follow `story_logic` from the script. A prop or character state set in one scene (holding, sitting, put down) carries into the next scene unless the action that changes it is shown.
 
 ## Writing a `diagram` scene description
@@ -40,6 +41,7 @@ If the scene contains **people** (historical figures, inventors, "you" the viewe
 
 Format: `Layers: far <...>, mid <...>, near <...>. Focus: <hero>. Material: <material + details>. Light: <source>, warm key from <direction>, cyan rim from <direction>. Then: <action as usual>`
 With a character, add after `Focus`: `Cast: <character> <position>, <pose> on "<word>", gaze <target>.`
+With two or more characters, or a character touching furniture, add the depth planes: `Depth: back <furniture + who lies/sits on it>, mid <who stands, nearest last>, front <props between camera and cast>.` Characters standing side by side keep at least a shoulder width apart, nobody stands on a prop, and a body on a bed or sofa stays inside it. The builder turns this into `cast.plane(...)` + `r34kit.layered(...)` (references/rig34.md, if present).
 
 Example:
 > Ballpoint pen tip rolls across paper; at 1s the barrel turns translucent to reveal the ink tube; cyan arrows show ink flowing down onto the ball; label "ball socket" fades in; slow zoom to the tip.

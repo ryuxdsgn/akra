@@ -242,12 +242,52 @@ def music_tag(here, total, volume=0.1):
 
 # ---- root ---------------------------------------------------------------------------------
 
-def index_html(brand, total, hosts, extra_audio):
+def outline_tag(style=None):
+    """<script> that sets the rig34 outline style (channel.json -> brand.outline) before rig34.js loads; "" for the default."""
+    style = style if style is not None else CFG.get("outline")
+    return f'<script>window.R34_OUTLINE = {json.dumps(style)};</script>\n' if style else ""
+
+
+def style_tag(style=None):
+    """<script> that sets the rig34 body style (channel.json -> brand.style, e.g. "lentur") before rig34.js loads; "" for the
+    default. The style sets its own outline (lentur), so it is written after outline_tag() and wins over brand.outline."""
+    style = style if style is not None else CFG.get("style")
+    return f'<script>window.R34_STYLE = {json.dumps(style)};</script>\n' if style and style != "default" else ""
+
+
+def motion_tag(motion=None):
+    """<script> that sets rig34 character timing before rig34.js loads: "twos" holds every character drawing for 2 frames
+    (camera, captions, cards and cues stay smooth). channel.json -> brand.motion, overridden per episode by the episode
+    JSON "motion". "" for the default "ones", so existing episodes build byte-identical."""
+    motion = motion if motion is not None else CFG.get("motion")
+    if motion not in (None, "", "ones", "twos"):
+        raise ValueError(f'unknown motion {motion!r} (use "ones" or "twos")')
+    return f'<script>window.R34_MOTION = {json.dumps(motion)};</script>\n' if motion == "twos" else ""
+
+
+def ambient_on(ambient=None):
+    """Is the living background (ambient.py) on? Episode JSON "ambient" (when given) wins over channel.json brand.ambient;
+    env AMBIENT=0/1 wins over both. Default off."""
+    flag = os.environ.get("AMBIENT")
+    if flag in ("0", "1"):
+        return flag == "1"
+    v = ambient if ambient is not None else CFG.get("ambient")
+    if isinstance(v, dict):
+        return bool(v.get("enabled"))
+    return bool(v)
+
+
+def ambient_tag(ambient=None):
+    """<script src="ambient.js"> when the living background is on; "" otherwise, so existing episodes build byte-identical."""
+    return '<script src="ambient.js"></script>\n' if ambient_on(ambient) else ""
+
+
+def index_html(brand, total, hosts, extra_audio, motion=None, ambient=None):
     return f'''<!doctype html>
 <html lang="{LANG}"><head><meta charset="UTF-8"/>
 <meta name="viewport" content="width={W}, height={H}"/>
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
-<style>
+{outline_tag()}{style_tag()}{motion_tag(motion)}<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+{ambient_tag(ambient)}<style>
 *{{margin:0;padding:0;box-sizing:border-box;}}
 html,body{{width:{W}px;height:{H}px;overflow:hidden;background:{GRAPH};font-family:"{FONT}",sans-serif;}}
 #bg{{position:absolute;inset:0;background:{GRAPH};
@@ -309,7 +349,7 @@ def build(here, ep_path, scenes, sfx_cues, brand, xfade=0.0):
     groups = caption_groups(words, ep["script"])
     open(os.path.join(comp, "captions.html"), "w").write(captions_file(groups, total))
     audio = vo_tag(here, total) + "\n" + music_tag(here, total) + "\n" + sfx_tags(here, sfx_cues, total)
-    open(os.path.join(here, "index.html"), "w").write(index_html(brand, total, hosts, audio))
+    open(os.path.join(here, "index.html"), "w").write(index_html(brand, total, hosts, audio, ep.get("motion"), ep.get("ambient")))
     drawn = sum(1 for f in scenes if f)
     print(f"wrote index.html: {len(shots)} shots ({drawn} drawn, {len(shots)-drawn} storyboard), "
           f"{len(groups)} caption groups, {len(sfx_cues)} sfx, {total}s")
