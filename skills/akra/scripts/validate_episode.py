@@ -103,6 +103,7 @@ _WORD = re.compile(r"[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*")
 # YouTube policy items: references/youtube-policy.md (checked 2026-11-22). Keep these ids in sync with
 # that file's "Pre-upload ids" line (a test compares them).
 POLICY_EPOCH = date(2026, 11, 22)    # packages dated before this without policy_check are legacy
+BLOCKING_EPOCH = date(2026, 11, 30)  # house-map env (lentur_*) packages dated from this day on need a blocking plan
 PRE_UPLOAD_IDS = ("YT-AUTH-1", "YT-AUTH-2", "YT-FACT-1", "YT-MED-1", "YT-REUSE-1", "YT-AD-2", "YT-COPY-1",
                   "YT-COPY-2", "YT-SYN-1", "YT-SHORT-1", "YT-META-1", "YT-AD-1", "YT-TAG-1", "YT-KIDS-1",
                   "YT-SYN-2", "YT-CRED-1", "YT-UP-1")
@@ -651,7 +652,49 @@ def validate(ep: dict, language=None, profile=None, previous=(), for_upload=Fals
                            or not math.isfinite(vo) or vo <= 0):
         return ["vo_duration: must be a positive number of seconds"]
     errors = _check_script(ep, rules) + _check_shots(ep, rules) + _check_metadata(ep, rules)
+    errors += check_blocking(ep, profile=profile)
     return errors + policy_gate(ep, profile, previous, lang, for_upload)[0]
+
+
+# ---------------------------------------------------------------- blocking (staging plan)
+
+def blocking_required(ep: dict) -> bool:
+    """The blocking gate covers new packages: not published, not legacy, dated on/after BLOCKING_EPOCH (or undated)."""
+    if ep.get("status") == "published" or is_legacy(ep):
+        return False
+    d = episode_date(ep)
+    return d is None or d >= BLOCKING_EPOCH
+
+
+def check_blocking(ep: dict, project=None, profile=None) -> list:
+    """An episode on a house-map env (lentur_* in its shots, blocking or render project) needs a `blocking` plan, and
+    a plan must pass `staging.py check` (references/shot-plan.md, "Blocking plan"). An env this install does not
+    have is a WARN in staging, so it never blocks here."""
+    import staging
+    errors = list(staging.schema_errors(ep))
+    if errors:
+        return errors
+    envs = staging.house_envs(ep, project)
+    if not ep.get("blocking"):
+        if envs and blocking_required(ep):
+            return [f"blocking: required for house env {', '.join(envs)}: plan the cast per beat, then "
+                    "`staging.py check` must PASS (references/shot-plan.md)"]
+        return []
+    cap = staging.cap_top_of(profile) if isinstance(profile, dict) else staging.CAP_TOP
+    _, finds = staging.check_episode(ep, staging.ROOT, cap)
+    return [f"staging #{f['entry']} {f['rule']}: {f['msg']}" for f in finds if f["level"] == "FAIL"]
+
+
+def render_project(path: Path):
+    """render/<channel>/<ep-id> (or the flat render/<ep-id>) for channels/<channel>/episodes/<ep-id>.json, or None."""
+    path = Path(path).resolve()
+    if path.parent.name != "episodes" or len(path.parents) < 4:
+        return None
+    channel, root = path.parent.parent.name, path.parents[3]
+    cands = [root / "render" / channel / path.stem]
+    if _flat_layout(root, channel):
+        cands.insert(0, root / "render" / path.stem)
+    return next((c for c in cands if c.is_dir()), None)
 
 
 # ---------------------------------------------------------------- channels
@@ -927,6 +970,9 @@ def validate_file(path: Path, channel_path=None, previous_paths=None, for_upload
     if not is_legacy(ep):
         errors += check_topic_repeat(ep, siblings)
     errors += check_render_owner(ep)
+    proj = render_project(path)
+    if proj is not None and not ep.get("blocking"):      # the build uses a house env the shots do not name
+        errors += [e for e in check_blocking(ep, proj, profile) if e not in errors]
     errors += _channel_errors(ep, path, channel_path)
     return errors, warnings(ep, profile, previous, language), missing_policy_items(ep)
 

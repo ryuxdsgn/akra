@@ -60,6 +60,13 @@ Before starting, **load the `hyperframes` skill** (and `hyperframes-cli`, `media
 - Adjust `t_start`/`t_end` in `shots[]` to the real word timing, fill `vo_duration` with the MP3 duration (ffprobe), then validate again.
 - Captions use the script text, not the whisper text; match words to timing by **position** (whisper can mishear, e.g. "used" → "use").
 
+## 1b. Blocking (before build)
+For a house-map env (`lentur_*`), plan where everyone stands **before** writing scene code (schema: `references/shot-plan.md`, "Blocking plan"):
+1. Write `blocking` in the Episode Package: one entry per beat, one camera variant, the cast on the env's layout row (`env.stage(variant)`) or within 60 cm of it, a reason for anyone farther, the `reach` of every limb that swings near someone or a prop, and the `interacts` pairs.
+2. `python3 skills/akra/scripts/staging.py check channels/<id>/episodes/<ep>.json` must PASS.
+3. `python3 skills/akra/scripts/staging.py sheet channels/<id>/episodes/<ep>.json`, then **look at** `blocking_sheet.png`: does each beat read at phone size (nobody tiny in the back, nobody cut by the frame or the caption band, the limb clear of the cat and props)?
+4. Build from the plan: each character's feet at `floor_to_screen(variant, x, y)` and scale `rig_scale(variant, x, y)` of its planned spot. Pose QA (`staging` check) FAILs when a built character is more than 40 px from its planned feet or more than 8 % off its planned scale; change the plan first (check + sheet again), never only the build.
+
 ## 2. HyperFrames project
 - One project per episode in `render/<channel-id>/<ep-id>/` (`render/<ep-id>/` without a channel folder is the legacy layout, `"render_layout": "flat"` in `channel.json`), copied from the template `render/_template/` (`cp -r render/_template <folder>`). Read `render/_template/README.md`. Brand (colors, font, brand text, language) is read from `brand`/`language` in the Channel Profile through `channelcfg.py`.
 - Template files:
@@ -156,7 +163,8 @@ Measured on fast animated story shorts; viewers read a dead frame as a freeze.
      - marks sit beside the limb they judge, with a pointer (`board.mark_at(eid, joint_a, joint_b, ok, …)`), never floating in empty space;
      - after the build, call `board.assert_clean()`: it stops the build when a cue covers a face, leaves the safe area, touches the caption band, overlaps another cue on screen at the same time, floats more than 150 px from its limb, or is a motion arrow shorter than 120 px.
      The check does not see props: still snapshot each cue moment and the moments when limbs sweep past props (a cat, a table). A limb may pass behind a prop that is nearer the camera, never through it.
-3. Watch it muted: can it still be understood through the diagram and captions?
+3. **Blocking:** for a house-map env, `staging.py check` PASS on the current `blocking`, and pose QA without a `staging` FAIL (the build matches the plan).
+4. Watch it muted: can it still be understood through the diagram and captions?
 
 ## 5. Render
 - **Serial:** only one episode is built, snapshotted or rendered at a time (Mac 8 GB RAM). For several episodes, finish one (render + QA PASS + validation `OK`) before starting the next.

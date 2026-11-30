@@ -60,6 +60,47 @@ Rules:
 - Accuracy matters more than beauty: the direction of force, flow and order of motion must match the source in the script.
 - The opening scene (0–2 seconds) must show the object or its paradox right away. Do not open with a title.
 
+## Blocking plan (house-map envs)
+An episode whose shots or build use a house-map env (`lentur_*`, drawn from the house map) carries a **`blocking`** list in the Episode Package: where each character stands in each beat, in map cm, checked by machine **before the build** (`scripts/staging.py`). The validator refuses such an episode without a passing plan. Other envs may use it too; an env without the staging helpers is skipped with a WARN.
+
+One entry per shot or beat:
+
+| field | meaning |
+|---|---|
+| `t_start` / `t_end` | the beat in seconds (or `"shots": [first, last]`: shot indices, the span of those shots) |
+| `env`, `variant` | the env and its variant `<camera>_<mood>[_<framing>]`, e.g. `front_wide_malam_medium` (camera, mood, framing wide/medium/close) |
+| `cast` | `{NAME: {x, y}}` in map cm (NAME = the env's cast name in capitals), or `"layout"` (the whole cast on `env.stage(variant)`), or `NAME: "layout"` for one. Optional per character: `facing` (compass degrees: 0 north, 90 east), `moving: true` (walks during the beat: pose QA does not compare that character there; the spot is where they stop), `offscreen: true` (enters or exits through a frame edge) |
+| `reach` | optional, one or a list: `{"who", "limb", "dir", "cm", "height_cm"}`, the travel envelope of a limb. `dir` = `back` (default), `front`, `left`, `right` of `facing`, or compass degrees; `cm` = how far the limb travels on the floor plan, `height_cm` = how high it rises |
+| `interacts` | pairs that talk to or act on each other, e.g. `[["HOST", "GUEST"]]` |
+| `props` | optional named props the reach must clear: `{name: {x, y[, r]}}` (r cm, default 10) or `{name: {rect: [x, y, w, h]}}`; also drawn on the sheet |
+| `acting` | optional: who acts in the beat (default: the whole cast) |
+| `layout_deviation_reason` | text (≥ 40 characters), or `{NAME: text}`: why someone stands more than 60 cm from the env's layout spot |
+
+`python3 skills/akra/scripts/staging.py check <episode.json>` prints a table per beat and character (map spot, screen feet, on-screen height in px, height ratio against the shot's main row, size against the tallest, distance from the layout spot, nearest neighbour in cm and px, interact distances, reach gaps) and FAILs when:
+- **Height ratio:** on-screen height off its real height ratio to the shot's main row by more than ±8 %. Animals count at normal size.
+- **Too far:** an `interacts` pair stands more than 150 cm apart, or closer than 40 cm.
+- **Lost in the back:** an acting character is under 70 % of the tallest one's on-screen height (animals: under 70 % of the largest scale). A `layout_deviation_reason` turns this one into a WARN.
+- **Layout deviation:** more than 60 cm from the env's layout spot without a reason of at least 40 characters.
+- **Off frame:** the body box leaves the frame; in a medium framing, feet below the caption band top (`brand.cap_top`) count as off frame.
+- **Overlap:** a nearer body covers more than 15 % of another's body box, or any of a face.
+- **Reach:** another character or a named prop lies within a reach envelope plus 15 cm (floor plan), or the envelope touches their body box on screen.
+
+`python3 skills/akra/scripts/staging.py sheet <episode.json>` writes `<render_path>/blocking_sheet.png`: one row per entry, the floor plan with cast dots, facing, camera and view cone, reach envelopes and props on the left, the camera frame (the variant's background, shot once with one headless Chrome and cached) with each body box at its real screen size and the caption band on the right. Look at it before building. After the build, pose QA (`staging` check) compares the built feet and scale with the plan.
+
+Example (one beat of a leg-raise episode):
+
+```json
+"blocking": [
+  {"t_start": 11.07, "t_end": 18.64, "env": "lentur_ruang_makan", "variant": "front_wide_malam_medium",
+   "cast": {"HOST": {"x": 527, "y": 230, "facing": 90}, "GUEST": {"x": 577.3, "y": 186.2},
+            "CAT": {"x": 458.1, "y": 266.6}},
+   "reach": {"who": "HOST", "limb": "leg_back", "dir": "back", "cm": 45, "height_cm": 30},
+   "interacts": [["HOST", "GUEST"]],
+   "props": {"chair": {"rect": [560, 209, 42, 42]}, "remote": {"x": 458.1, "y": 266.6, "r": 9}},
+   "layout_deviation_reason": {"CAT": "The cat sleeps on the remote at the host's foot depth, clear of the leg."}}
+]
+```
+
 ## Policy gate
 YT-AUTH-2 (setting and props differ from the last 3 episodes), YT-COPY-2 and YT-SYN-1 in youtube-policy.md.
 
