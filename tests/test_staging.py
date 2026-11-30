@@ -186,14 +186,14 @@ class StagingRules(unittest.TestCase):
 
 class ValidatorGate(unittest.TestCase):
     def test_house_env_shot_needs_blocking(self):
-        ep = {"shots": [{"t_start": 0, "t_end": 5, "env": "lentur_demo"}], "status": "scripted"}
+        ep = {"shots": [{"t_start": 0, "t_end": 5, "env": "house_demo"}], "status": "scripted"}
         errs = V.check_blocking(ep)
         self.assertTrue(errs and errs[0].startswith("blocking: required"), errs)
 
     def test_published_or_old_is_exempt(self):
-        ep = {"shots": [{"t_start": 0, "t_end": 5, "env": "lentur_demo"}], "status": "published"}
+        ep = {"shots": [{"t_start": 0, "t_end": 5, "env": "house_demo"}], "status": "published"}
         self.assertEqual(V.check_blocking(ep), [])
-        ep = {"shots": [{"t_start": 0, "t_end": 5, "env": "lentur_demo"}], "status": "edited",
+        ep = {"shots": [{"t_start": 0, "t_end": 5, "env": "house_demo"}], "status": "edited",
               "created_on": "2026-11-29", "policy_check": {}}
         self.assertEqual(V.check_blocking(ep), [])
 
@@ -211,15 +211,26 @@ class ValidatorGate(unittest.TestCase):
             ep_path.parent.mkdir(parents=True)
             proj = root / "render" / "demo" / "ep-001"
             proj.mkdir(parents=True)
-            (proj / ".lib_used.json").write_text(json.dumps({"items": {"lentur_demo": "vetted"}}))
+            (proj / ".lib_used.json").write_text(json.dumps({"items": {"house_demo": "vetted"}}))
             self.assertEqual(V.render_project(ep_path), proj.resolve())
             errs = V.check_blocking({"shots": [], "status": "visuals"}, proj)
-            self.assertTrue(errs and "lentur_demo" in errs[0], errs)
+            self.assertTrue(errs and "house_demo" in errs[0], errs)
 
     def test_valid_episode_still_ok(self):
         ep = helpers.make_valid()
         self.assertEqual(V.validate(ep), [])
         self.assertEqual([e for e in V.validate(ep) if "blocking" in e or "staging" in e], [])
+
+
+class HousePrefixes(unittest.TestCase):
+    def test_default_prefix_and_local_extra(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(staging.house_prefixes(d), ("house_",))
+            (Path(d) / "library").mkdir()
+            (Path(d) / "library" / "house_map.json").write_text(json.dumps({"prefixes": ["home2_"]}))
+            self.assertEqual(staging.house_prefixes(d), ("house_", "home2_"))
+            ep = {"shots": [{"env": "home2_kitchen"}, {"env": "street"}]}
+            self.assertEqual(staging.house_envs(ep, root=d), ["home2_kitchen"])
 
 
 if __name__ == "__main__":

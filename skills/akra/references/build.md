@@ -61,7 +61,7 @@ Before starting, **load the `hyperframes` skill** (and `hyperframes-cli`, `media
 - Captions use the script text, not the whisper text; match words to timing by **position** (whisper can mishear, e.g. "used" → "use").
 
 ## 1b. Blocking (before build)
-For a house-map env (`lentur_*`), plan where everyone stands **before** writing scene code (schema: `references/shot-plan.md`, "Blocking plan"):
+For a house-map env (id `house_*`, or a prefix listed in `library/house_map.json`), plan where everyone stands **before** writing scene code (schema: `references/shot-plan.md`, "Blocking plan"):
 1. Write `blocking` in the Episode Package: one entry per beat, one camera variant, the cast on the env's layout row (`env.stage(variant)`) or within 60 cm of it, a reason for anyone farther, the `reach` of every limb that swings near someone or a prop, and the `interacts` pairs.
 2. `python3 skills/akra/scripts/staging.py check channels/<id>/episodes/<ep>.json` must PASS.
 3. `python3 skills/akra/scripts/staging.py sheet channels/<id>/episodes/<ep>.json`, then **look at** `blocking_sheet.png`: does each beat read at phone size (nobody tiny in the back, nobody cut by the frame or the caption band, the limb clear of the cat and props)?

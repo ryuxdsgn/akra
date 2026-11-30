@@ -103,7 +103,7 @@ _WORD = re.compile(r"[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*")
 # YouTube policy items: references/youtube-policy.md (checked 2026-11-22). Keep these ids in sync with
 # that file's "Pre-upload ids" line (a test compares them).
 POLICY_EPOCH = date(2026, 11, 22)    # packages dated before this without policy_check are legacy
-BLOCKING_EPOCH = date(2026, 11, 30)  # house-map env (lentur_*) packages dated from this day on need a blocking plan
+BLOCKING_EPOCH = date(2026, 11, 30)  # house-map env (house_*) packages dated from this day on need a blocking plan
 PRE_UPLOAD_IDS = ("YT-AUTH-1", "YT-AUTH-2", "YT-FACT-1", "YT-MED-1", "YT-REUSE-1", "YT-AD-2", "YT-COPY-1",
                   "YT-COPY-2", "YT-SYN-1", "YT-SHORT-1", "YT-META-1", "YT-AD-1", "YT-TAG-1", "YT-KIDS-1",
                   "YT-SYN-2", "YT-CRED-1", "YT-UP-1")
@@ -667,7 +667,7 @@ def blocking_required(ep: dict) -> bool:
 
 
 def check_blocking(ep: dict, project=None, profile=None) -> list:
-    """An episode on a house-map env (lentur_* in its shots, blocking or render project) needs a `blocking` plan, and
+    """An episode on a house-map env (house_* in its shots, blocking or render project) needs a `blocking` plan, and
     a plan must pass `staging.py check` (references/shot-plan.md, "Blocking plan"). An env this install does not
     have is a WARN in staging, so it never blocks here."""
     import staging

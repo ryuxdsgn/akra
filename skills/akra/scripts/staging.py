@@ -431,19 +431,32 @@ def measure(entry, i, mod, shots=(), cap_top=CAP_TOP):
 
 
 # ---------------------------------------------------------------- episode
-def house_envs(ep, project=None):
-    """House-map envs (lentur_*) an episode uses: in its shots, its blocking, or its render project's library record."""
-    out = set()
+HOUSE_PREFIXES = ("house_",)   # env ids drawn from a house map; library/house_map.json {"prefixes": [...]} adds more
+
+
+def house_prefixes(root=ROOT):
+    """Env-id prefixes that mark a house-map env: "house_" plus the "prefixes" list of library/house_map.json (local)."""
+    try:
+        extra = json.loads((Path(root) / "library" / "house_map.json").read_text(encoding="utf-8")).get("prefixes") or []
+    except (OSError, ValueError):
+        extra = []
+    return tuple(dict.fromkeys(list(HOUSE_PREFIXES) + [str(x) for x in extra]))
+
+
+def house_envs(ep, project=None, root=ROOT):
+    """House-map envs an episode uses (ids with a house_prefixes() prefix): in its shots, its blocking, or its render
+    project's library record."""
+    pre, out = house_prefixes(root), set()
     for s in ep.get("shots") or []:
-        if isinstance(s, dict) and str(s.get("env", "")).startswith("lentur_"):
+        if isinstance(s, dict) and str(s.get("env", "")).startswith(pre):
             out.add(s["env"])
     for e in ep.get("blocking") or []:
-        if isinstance(e, dict) and str(e.get("env", "")).startswith("lentur_"):
+        if isinstance(e, dict) and str(e.get("env", "")).startswith(pre):
             out.add(e["env"])
     if project:
         try:
             rec = json.loads((Path(project) / ".lib_used.json").read_text(encoding="utf-8"))
-            out |= {k for k in (rec.get("items") or {}) if k.startswith("lentur_")}
+            out |= {k for k in (rec.get("items") or {}) if k.startswith(pre)}
         except (OSError, ValueError):
             pass
     return sorted(out)

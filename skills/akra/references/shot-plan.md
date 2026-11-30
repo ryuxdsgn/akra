@@ -61,7 +61,7 @@ Rules:
 - The opening scene (0–2 seconds) must show the object or its paradox right away. Do not open with a title.
 
 ## Blocking plan (house-map envs)
-An episode whose shots or build use a house-map env (`lentur_*`, drawn from the house map) carries a **`blocking`** list in the Episode Package: where each character stands in each beat, in map cm, checked by machine **before the build** (`scripts/staging.py`). The validator refuses such an episode without a passing plan. Other envs may use it too; an env without the staging helpers is skipped with a WARN.
+An episode whose shots or build use a house-map env (id `house_*` or a prefix listed in `library/house_map.json`, drawn from a house map) carries a **`blocking`** list in the Episode Package: where each character stands in each beat, in map cm, checked by machine **before the build** (`scripts/staging.py`). The validator refuses such an episode without a passing plan. Other envs may use it too; an env without the staging helpers is skipped with a WARN.
 
 One entry per shot or beat:
 
@@ -91,7 +91,7 @@ Example (one beat of a leg-raise episode):
 
 ```json
 "blocking": [
-  {"t_start": 11.07, "t_end": 18.64, "env": "lentur_ruang_makan", "variant": "front_wide_malam_medium",
+  {"t_start": 11.07, "t_end": 18.64, "env": "house_dining", "variant": "front_wide_malam_medium",
    "cast": {"HOST": {"x": 527, "y": 230, "facing": 90}, "GUEST": {"x": 577.3, "y": 186.2},
             "CAT": {"x": 458.1, "y": 266.6}},
    "reach": {"who": "HOST", "limb": "leg_back", "dir": "back", "cm": 45, "height_cm": 30},
