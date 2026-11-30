@@ -249,8 +249,8 @@ def outline_tag(style=None):
 
 
 def style_tag(style=None):
-    """<script> that sets the rig34 body style (channel.json -> brand.style, e.g. "lentur") before rig34.js loads; "" for the
-    default. The style sets its own outline (lentur), so it is written after outline_tag() and wins over brand.outline."""
+    """<script> that sets the rig34 body style (channel.json -> brand.style, a style a cast file registers) before rig34.js
+    loads; "" for the default. A style may set its own outline, so it is written after outline_tag() and wins over brand.outline."""
     style = style if style is not None else CFG.get("style")
     return f'<script>window.R34_STYLE = {json.dumps(style)};</script>\n' if style and style != "default" else ""
 

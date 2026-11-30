@@ -55,6 +55,6 @@ render/_template/lab/*
 !render/_template/lab/style_frames/
 render/_template/lab/style_frames/*
 !render/_template/lab/style_frames/*.cjs
-!render/_template/lab/lentur/
-render/_template/lab/lentur/*
-!render/_template/lab/lentur/defect_log.md
+!render/_template/lab/*/
+render/_template/lab/*/*
+!render/_template/lab/*/defect_log.md

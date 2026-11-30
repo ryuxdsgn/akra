@@ -16,8 +16,8 @@ channel.json keys read here (all optional):
     brand.cap_max_chars                      (default 20 en, 18 id: Indonesian words run longer)
     brand.cap_top                            caption top y in px (default 1185; lower it for full-body cartoon scenes)
     brand.speaker_colors                     {"HOST": "#FF9EBB", ...}: caption colour per transcript speaker
-    brand.outline     "flat" | "tv" | "anime" | "lentur" character outline style of rig34 (default flat; see rig34.js OUTLINES)
-    brand.style       "default" | "lentur" rig34 body style (default "default"; see rig34.js STYLES). "lentur" brings its own outline.
+    brand.outline     "flat" | "tv" | "anime" | a cast outline: character outline style of rig34 (default flat; see rig34.js OUTLINES)
+    brand.style       "default" | a style a cast file registers: rig34 body style (see rig34.js STYLES). A style may bring its own outline.
     brand.motion      "ones" | "twos" rig34 character timing (default "ones"). "twos": characters hold each drawing for 2 frames
                       at 30 fps; camera, captions, cards, cues stay smooth. An episode JSON "motion" overrides it.
     brand.ambient     true | {"enabled": true, "sway": "ones"|"twos"|"auto", "seed": 0}: living background (ambient.py:
