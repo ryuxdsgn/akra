@@ -30,6 +30,7 @@ BRAND_TOP = 200          # channel tag
 ART_TOP, ART_BOTTOM = 250, 1170   # diagram area
 CAP_TOP = CFG["cap_top"]  # captions: one line, 70 px, max ~20 characters (default 1185)
 CAP_MAX_CHARS = CFG["cap_max_chars"]
+CAP_STYLE = CFG.get("caption_style", "plain")
 SPEAKER_COLORS = CFG["speaker_colors"]   # transcript "speaker" -> caption colour (cast voiceovers)
 
 
@@ -152,6 +153,14 @@ def load_words(here, script, shots, total):
     return out
 
 
+STICKER_FONT = ('@font-face{font-family:"Baloo 2";src:url("assets/fonts/Baloo2-Variable.ttf") format("truetype");font-weight:400 800;}'
+                if CAP_STYLE == "sticker" else "")   # in the root page: an @font-face inside a composition template drops the rules after it
+STICKER_CSS = (
+    '.cap-in { font-family:"Baloo 2","Nunito",sans-serif; font-weight:800; font-size:74px; line-height:1.1; text-shadow:none; padding:0 70px; word-spacing:0; }\n'
+    '.w { display:inline-block; margin:0 0.16em; text-shadow:10.0px 0.0px 0 #3B2A20,9.7px 2.6px 0 #3B2A20,8.7px 5.0px 0 #3B2A20,7.1px 7.1px 0 #3B2A20,5.0px 8.7px 0 #3B2A20,2.6px 9.7px 0 #3B2A20,0.0px 10.0px 0 #3B2A20,-2.6px 9.7px 0 #3B2A20,-5.0px 8.7px 0 #3B2A20,-7.1px 7.1px 0 #3B2A20,-8.7px 5.0px 0 #3B2A20,-9.7px 2.6px 0 #3B2A20,-10.0px 0.0px 0 #3B2A20,-9.7px -2.6px 0 #3B2A20,-8.7px -5.0px 0 #3B2A20,-7.1px -7.1px 0 #3B2A20,-5.0px -8.7px 0 #3B2A20,-2.6px -9.7px 0 #3B2A20,-0.0px -10.0px 0 #3B2A20,2.6px -9.7px 0 #3B2A20,5.0px -8.7px 0 #3B2A20,7.1px -7.1px 0 #3B2A20,8.7px -5.0px 0 #3B2A20,9.7px -2.6px 0 #3B2A20,0 15px 0 #3B2A20; transform-origin:50% 60%; }'
+)
+
+
 # ---- captions -------------------------------------------------------------------------
 
 def caption_groups(words, script):
@@ -185,6 +194,11 @@ def captions_file(groups, total):
         js.append(f'tl.fromTo("#ci{gi}",{{opacity:0,y:14}},{{opacity:1,y:0,duration:0.12,ease:"power2.out"}},{start:.2f});')
         for k, c in enumerate(g):
             ws, we = c[1], c[2]
+            if CAP_STYLE == "sticker":               # active word pops: accent fill, bigger, tilted (held, on twos feel)
+                hot_s = ACCENT if base == INK else "#FFFFFF"
+                js.append(f'tl.set("#cw{gi}-{k}",{{color:"{hot_s}",scale:1.08,rotation:{-3 if k % 2 == 0 else 3}}},{max(ws, start):.2f});')
+                js.append(f'tl.set("#cw{gi}-{k}",{{color:"{base}",scale:1,rotation:0}},{min(we, end):.2f});')
+                continue
             js.append(f'tl.set("#cw{gi}-{k}",{{color:"{hot}"}},{max(ws, start):.2f});')
             js.append(f'tl.set("#cw{gi}-{k}",{{color:"{base}"}},{min(we, end):.2f});')
     return f'''<template>
@@ -194,7 +208,7 @@ def captions_file(groups, total):
 .cap-in {{ width:100%; text-align:center; font-family:"{FONT}"; font-weight:800; font-size:70px; line-height:1.15;
   color:{INK}; padding:0 90px; text-shadow:0 4px 0 #0B0D0F, 0 0 18px rgba(0,0,0,0.65); }}
 .w {{ color:{INK}; }}
-</style>
+{(STICKER_CSS + chr(10)) if CAP_STYLE == "sticker" else ""}</style>
 <div id="root" data-composition-id="captions" data-width="{W}" data-height="{H}">
 {chr(10).join(items)}
 </div>
@@ -287,7 +301,7 @@ def index_html(brand, total, hosts, extra_audio, motion=None, ambient=None):
 <html lang="{LANG}"><head><meta charset="UTF-8"/>
 <meta name="viewport" content="width={W}, height={H}"/>
 {outline_tag()}{style_tag()}{motion_tag(motion)}<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
-{ambient_tag(ambient)}<style>
+{ambient_tag(ambient)}<style>{STICKER_FONT}
 *{{margin:0;padding:0;box-sizing:border-box;}}
 html,body{{width:{W}px;height:{H}px;overflow:hidden;background:{GRAPH};font-family:"{FONT}",sans-serif;}}
 #bg{{position:absolute;inset:0;background:{GRAPH};

@@ -38,7 +38,7 @@ Decide the mode from the user's request. If it is unclear, ask once. Read **only
 **Batch mode:** "prepare 7 videos" means `script`, `shots`, `build` and `package` repeated for 7 ideas from the active channel's idea bank, with one Episode Package per idea. **Work serially:** finish one episode completely (render, QA PASS, validation `OK`) before starting the next. Do not build, snapshot or render several episodes at once, even via subagents, because the machine only has 8 GB RAM. Scripts may be written first.
 
 ## Model per step
-Use the cheapest model that is enough: scripts, storyboards and packages with a strong model (Opus); `build` and `review` with a mid-size model (Sonnet), in Claude Code via one `model: sonnet` subagent per episode, serially. Details: top of references/build.md.
+Use the cheapest model that is enough: scripts, storyboards and packages with a strong model (Opus); `build` and `review` with a mid-size one (Sonnet), in Claude Code as short serial phase agents (`model: sonnet` on every spawn). Details: top of references/build.md.
 
 ## Data
 One folder per channel (in Claude Code, at the project root):

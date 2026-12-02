@@ -66,8 +66,43 @@ def seg_dist(p, a, b):
 
 
 # ---- drawings (hidden until animated in) --------------------------------------------------------------------------
+def _chip_style():
+    try:
+        import channelcfg, os
+        return channelcfg.settings(os.path.dirname(os.path.abspath(__file__))).get("caption_style", "plain")
+    except Exception:
+        return "plain"
+
+
+CHIP_STYLE = _chip_style()     # "sticker" (brand.caption_style): cartoon label tags matching the sticker captions
+
+
+def sticker_chip_svg(eid, x, y, text, size=40, color=ORANGE, hidden=True, align="left"):
+    """Cartoon label tag: coloured card, thick dark outline, hard offset shadow, a strip of tape, tilted ~3 deg;
+    white Baloo 2 letters with a dark outline. Same box contract as chip_svg."""
+    w = len(text) * size * 0.57 + 70
+    x0 = x if align == "left" else x - w / 2
+    h = size * 1.75
+    rot = -3 if (len(text) % 2 == 0) else 2.5
+    cx, cy = x0 + w / 2, y
+    o = ' opacity="0"' if hidden else ""
+    tape = (f'<rect x="{_f(cx - 34)}" y="{_f(y - h / 2 - 16)}" width="68" height="30" rx="4" fill="#FFF6DC" opacity="0.88" '
+            f'transform="rotate({-rot * 2} {_f(cx)} {_f(y - h / 2)})"/>')
+    txt = (f'<text x="{_f(cx)}" y="{_f(y + size * 0.36)}" fill="{WHITE}" font-size="{size}" font-weight="800" '
+           f'font-family="&apos;Baloo 2&apos;, Nunito, sans-serif" text-anchor="middle" letter-spacing="1" stroke="{INKD}" '
+           f'stroke-width="{_f(size * 0.22)}" stroke-linejoin="round" paint-order="stroke fill">{text}</text>')
+    return (f'<g id="{eid}" class="ak"{o}><g transform="rotate({rot} {_f(cx)} {_f(cy)})">'
+            f'<rect x="{_f(x0 + 9)}" y="{_f(y - h / 2 + 11)}" width="{_f(w)}" height="{_f(h)}" rx="18" fill="{INKD}"/>'
+            f'<rect x="{_f(x0)}" y="{_f(y - h / 2)}" width="{_f(w)}" height="{_f(h)}" rx="18" fill="{color}" stroke="{INKD}" stroke-width="7"/>'
+            f'<rect x="{_f(x0 + 14)}" y="{_f(y - h / 2 + 10)}" width="{_f(w - 28)}" height="{_f(h * 0.22)}" rx="8" fill="#FFFFFF" opacity="0.22"/>'
+            + txt + tape + '</g></g>'), (x0 - 6, y - h / 2 - 18, x0 + w + 14, y + h / 2 + 14)
+
+
 def chip_svg(eid, x, y, text, size=40, color=ORANGE, hidden=True, align="left"):
-    """White pill, coloured outline, dark text. x is the left edge (align=left) or the centre (align=middle)."""
+    """White pill, coloured outline, dark text. x is the left edge (align=left) or the centre (align=middle).
+    With brand.caption_style "sticker" it draws sticker_chip_svg instead."""
+    if CHIP_STYLE == "sticker":
+        return sticker_chip_svg(eid, x, y, text, size, color, hidden, align)
     w = chip_width(text, size)
     x0 = x if align == "left" else x - w / 2
     h = size * 1.9

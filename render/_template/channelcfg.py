@@ -20,6 +20,8 @@ channel.json keys read here (all optional):
     brand.style       "default" | a style a cast file registers: rig34 body style (see rig34.js STYLES). A style may bring its own outline.
     brand.motion      "ones" | "twos" rig34 character timing (default "ones"). "twos": characters hold each drawing for 2 frames
                       at 30 fps; camera, captions, cards, cues stay smooth. An episode JSON "motion" overrides it.
+    brand.caption_style "plain" | "sticker": caption look. "sticker" = Baloo 2 ExtraBold, thick dark outline, active
+                      word pops (scale + tilt) in the accent colour; needs assets/fonts/Baloo2-Variable.ttf (OFL).
     brand.ambient     true | {"enabled": true, "sway": "ones"|"twos"|"auto", "seed": 0}: living background (ambient.py:
                       dust in the window light, light breathing, clouds, curtain/plant sway, steam). Default off. An episode
                       JSON "ambient" overrides it; env AMBIENT=0/1 overrides both.
@@ -105,4 +107,5 @@ def settings(here):
         "style": brand.get("style"),
         "motion": brand.get("motion"),
         "ambient": brand.get("ambient"),
+        "caption_style": brand.get("caption_style", "plain"),
     }

@@ -7,7 +7,7 @@
 Checks (exit 1 if any FAIL):
   - loudness   integrated -15.5 .. -12.5 LUFS (target ~ -14), true peak <= -0.9 dBFS   (ffmpeg ebur128)
   - loop       SSIM first frame vs last frame >= 0.95 (Shorts replay seamlessly; info only for drama) (ffmpeg ssim)
-  - duration   15-60 s (drama format: 90-178 s, under the 180 s Shorts limit), within 0.6 s of vo_duration
+  - duration   15-60 s (long format: 15-178 s; drama: 90-178 s; both under the 180 s Shorts limit), within 0.6 s of vo_duration
   - format     1080x1920, ~30 fps, has an audio stream                                  (ffprobe)
   - silence    no gap of silence longer than 1.2 s after the first second                (ffmpeg silencedetect)
   - style gate the channel's style_approved_on is set (user approved 2-3 sample style frames)
@@ -33,7 +33,7 @@ SSIM_MIN = 0.95
 BEGIN, END = "<!-- qa_render:begin -->", "<!-- qa_render:end -->"
 
 
-DURATION = {"short": (15, 60), "drama": (90, 178)}
+DURATION = {"short": (15, 60), "long": (15, 178), "drama": (90, 178)}
 
 
 def duration_range(fmt):
@@ -41,8 +41,8 @@ def duration_range(fmt):
 
 
 def loop_required(fmt):
-    """A 3-minute drama ends on its question, not a seamless loop; only Shorts must loop."""
-    return (fmt or "short") == "short"
+    """A 3-minute drama ends on its question, not a seamless loop; Shorts (short and long) must loop."""
+    return (fmt or "short") in ("short", "long")
 
 
 def run(cmd):

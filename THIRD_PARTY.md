@@ -20,6 +20,7 @@ Add new sounds to `render/_template/assets/sfx/CREDITS.md` and here when you bun
 | three.js 0.184.0 | Optional 3D scenes (`render/_template/three3d.py`), loaded as an ES module from a CDN | https://threejs.org, https://cdn.jsdelivr.net/npm/three@0.184.0/+esm | MIT |
 | anime.js 4.4.1 | Optional SVG animation (`render/_template/animekit.py`), loaded as an ES module from a CDN | https://animejs.com, https://cdn.jsdelivr.net/npm/animejs@4.4.1/+esm | MIT |
 | Montserrat | Default caption and label font in the template; referenced by name, not bundled | https://fonts.google.com/specimen/Montserrat | SIL Open Font License 1.1 |
+| Baloo 2 (variable) | Optional sticker caption font (`render/_template/assets/fonts/Baloo2-Variable.ttf`, used when `brand.caption_style` is `sticker`), bundled | https://fonts.google.com/specimen/Baloo+2 | SIL Open Font License 1.1 (Copyright the Baloo 2 Project Authors, Ek Type). OFL allows bundling and commercial use; the font is not sold on its own. |
 | Node.js 22+, ffmpeg, Python 3 | Runtime and tooling | https://nodejs.org, https://ffmpeg.org, https://www.python.org | Installed by you under their own licenses (ffmpeg: LGPL or GPL depending on the build) |
 
 ## Optional, installed by you (never bundled)

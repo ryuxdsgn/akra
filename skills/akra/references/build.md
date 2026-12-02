@@ -9,12 +9,17 @@ Use the cheapest model that is still enough for each step. Most tokens go into `
 | `build` (TTS, HyperFrames code, snapshot, render, QA) and `review` | medium | Sonnet | many mechanical steps; can look at snapshot images |
 | mechanical commands (`validate`, `capacity`, `youtube_upload.py`, `youtube_stats.py pull`) | no subagent | — | one command, run it directly |
 
-**In Claude Code:** the main session (the user picks the model, ideally Opus) writes the script, storyboard and package. For `build`, send **one subagent per episode** with `model: sonnet` named explicitly (without it the subagent inherits the expensive session model). The subagent brief only needs paths, do not paste file contents:
-- Episode Package (`channels/<id>/episodes/<ep>.json`), the channel's `style-bible.md`, `references/build.md`, the project folder `render/<channel-id>/<ep-id>/`.
-- Definition of done: `qa_render.py` PASS and validation `OK`; return the MP4 path, the QA result and the list of unresolved problems (not the full log).
-- The subagent does not upload and does not dispatch other subagents.
+**In Claude Code:** the main session (the user picks the model, ideally Opus) writes the script, storyboard and package. `build` runs in subagents, with two fixed rules (user, 2026-11-30, after one Opus build agent cost ~$42 for one episode: 453 calls, ~99M tokens re-read by a context that kept growing):
 
-`build` subagents stay serial: wait for one to finish before sending the next. The main session then looks at the contact sheet or snapshots before handing the video to the user, with the checklist in `templates/visual-review.md` (frames from the final MP4: overview, 30 fps motion strips, 0.1 s face strips, every cut).
+1. **Every build subagent is Sonnet.** Pass `model: sonnet` on EVERY spawn, fix rounds and resumes included. Without it the subagent inherits the session model (Opus). Opus stays for script, storyboard, package and the final visual review.
+2. **Short phase agents, not one long agent.** Cost grows with the context every call re-reads, so each phase is a fresh agent with a short brief and a small result; the next phase starts clean:
+   - **A. voice + blocking:** TTS, voice preview for the user, `blocking` plan, `staging.py check` PASS, blocking sheet. Returns: the VO duration and the sheet path.
+   - **B. scenes:** the scene code from the kit (`serieskit.py`, grips, envs), pose lab for new gestures, `hyperframes check`, snapshots at every beat, pose QA. Returns: the snapshot / pose-sheet paths and open problems.
+   - **C. render + QA:** one full render, `qa_render.py`, close-up sheet, validation. Returns: the MP4 path, QA result, open problems.
+   - **Fix round:** a NEW Sonnet agent with only the list of fixes and the file paths (not a resume of the long agent). Fixes are checked with snapshots first (`snapshot --range` for motion), then one render.
+   The brief only needs paths, do not paste file contents: the Episode Package (`channels/<id>/episodes/<ep>.json`), the channel's `style-bible.md`, `references/build.md`, the project folder `render/<channel-id>/<ep-id>/`, and the phase's definition of done. A phase agent does not upload and does not dispatch other subagents.
+
+Phase agents stay serial (8 GB RAM): wait for one to finish before sending the next. After each episode, measure: `python3 tools/session_cost.py <subagent .jsonl>` per phase. The main session then looks at the contact sheet or snapshots before handing the video to the user, with the checklist in `templates/visual-review.md` (frames from the final MP4: overview, 30 fps motion strips, 0.1 s face strips, every cut).
 
 **Other agents** (Codex, Antigravity): if you can pick a model per task, follow the tiers in the table; if not, run everything on one model.
 
@@ -163,6 +168,18 @@ Measured on fast animated story shorts; viewers read a dead frame as a freeze.
      - marks sit beside the limb they judge, with a pointer (`board.mark_at(eid, joint_a, joint_b, ok, …)`), never floating in empty space;
      - after the build, call `board.assert_clean()`: it stops the build when a cue covers a face, leaves the safe area, touches the caption band, overlaps another cue on screen at the same time, floats more than 150 px from its limb, or is a motion arrow shorter than 120 px.
      The check does not see props: still snapshot each cue moment and the moments when limbs sweep past props (a cat, a table). A limb may pass behind a prop that is nearer the camera, never through it.
+   - **Anti-generic pre-render checklist (required).** Run it on the snapshots, one verdict per item, **PASS or FAIL, with the snapshot times (frames) where you saw it**. Write the six lines in `REVIEW.md`. Fix every FAIL, check the fix with a snapshot, and only then render.
+     1. **Swap test:** replace the channel logo and name with a competitor's. Do the background, the palette and the objects still fit them? Then the look is generic: FAIL.
+     2. **Sources:** every number, date or name that appears on screen is in the episode's `sources`. One that is not: FAIL.
+     3. **Purpose:** every tag, glow, callout and prop answers "what does the viewer learn from it?". No decoration. At most **2 callouts** in a shot; more: FAIL.
+     4. **Calm motion:** motion is slow, **one move per beat**, and there is no fast pan or push over thin lines (they shimmer and strobe). Check with `motion_probe.py` (below).
+     5. **Focus:** one focal mass per shot (one object or group the eye lands on) and no empty hook area: the first second has something to look at, not an empty frame or a lone label. Two competing masses, or a hole in the hook: FAIL.
+     6. **Template tells:** identical stamped shapes repeated as filler, a generic sky or void behind the art, objects drawn in another video's style (a different outline weight, palette or perspective). Any of these: FAIL.
+   - **Motion probe (before the render, for every fast camera move).** `python3 skills/akra/scripts/motion_probe.py render/<channel-id>/<ep-id> --range 12.0,15.5 [--range ...] --cuts <cut times>` takes dense snapshots of each range (or reads an MP4 with ffmpeg: `motion_probe.py <file.mp4> --range ...`) and prints the mean and maximum frame-to-frame grey difference plus **spikes** (a frame that differs more than 4 times the median of its neighbours). Exit 1 means a spike: slow the move or smooth the easing, then probe again. Shot cuts are expected to jump: list them in `--cuts` so they are ignored. A steady creep passes; a whip pan or a snap does not. Pure Python + Pillow, no numpy.
+   - **Crops and push-ins keep a margin of at least 44 px inside the background art**, at the largest scale and at the end of every move, so the edge of the background never shows (it shows as a one-frame strip). Check the first and last frame of each push-in or glide.
+   - **The ambience or room-tone bed runs to the last frame** of the video. A bed that stops early leaves a silent loop tail, and `qa_render.py` then fails the silence gate (no silence over 1.2 s). Check the audio length against the video length before rendering.
+   - **Head and limb turns are slow: at least 1.5 s per side** (ease in-out), and the hair moves with the head (rig34 `hYaw` does this, see `references/rig34.md`). A fast turn makes the hair slide on the skull.
+   - **On-screen hold counters show only while the pose is fully held.** Start the counter when the pose is reached, end it when the pose is released; never count during the move in or out.
 3. **Blocking:** for a house-map env, `staging.py check` PASS on the current `blocking`, and pose QA without a `staging` FAIL (the build matches the plan).
 4. Watch it muted: can it still be understood through the diagram and captions?
 
@@ -174,6 +191,7 @@ Measured on fast animated story shorts; viewers read a dead frame as a freeze.
   - Motion fixes and one-frame flicker or pop: dense snapshot of that window only, every frame: `snapshot --range <t-1>,<t+1> --frames 60 --no-end`. Look for the gap or blink frame by frame before rendering.
   - Cut, transition and seam fixes: `snapshot --review` (5-frame strip around every cut).
   - Duration or voice changes: rebuild the audio and check its length with ffprobe (`vo_duration` ≤ the channel's max) before rendering.
+  - Facebook length: Reels have a length limit (`FB_REELS_MAX_SECONDS` in `meta_upload.py`, 90 s). Over it, `validate_episode.py` warns and the Facebook / Instagram upload needs `--fb-trim` (a trimmed copy; YouTube keeps the full video), see `references/package-qa.md`. Add the true end of the last voiceover word to the episode as `vo_end` so the cut lands after it.
   - Collect every fix from one QA pass, verify them all with snapshots, then render once.
   - If a `qa_render` FAIL remains after the second render, do not keep rendering: report it, with the timestamp, to the main session or the user.
 - Render MP4 **1080×1920**, 30 fps, to `render/<channel-id>/<ep-id>/renders/`.

@@ -27,6 +27,10 @@ upload --schedule:
 --at <ISO+offset> sets a Meta-only slot (meta_scheduled_at) when it differs from the YouTube scheduled_at.
 Without --schedule both are published now. Writes facebook_* / instagram_* fields back to the episode.
 Caption = episode description + hashtags (#shorts dropped).
+Long videos: Facebook Reels have a length limit (FB_REELS_MAX_SECONDS below). When the video is longer and
+Facebook is a target, upload warns. `--fb-trim` makes a trimmed copy next to the episode assets
+(<ep>-assets/<ep>-fb.mp4) and posts THAT copy to Facebook and Instagram; YouTube keeps the full video. The cut is
+`--fb-trim-at SECONDS`, else the episode's `vo_end` (+ 0.05 s), else the limit - 0.1 s; 0.5 s audio fade-out.
 Cover: the frame at episode `cover_at` (seconds), else 45% into the video, so Reels that share an opening shot
 do not look identical in the grid (Instagram thumb_offset; Facebook thumbnail upload, best effort).
 The render path must contain the episode id (guards against a copied episode JSON posting another video).
@@ -383,6 +387,11 @@ def render_matches(ep, f):
     return bool(re.search(rf"(^|[^0-9A-Za-z]){re.escape(ep['id'])}([^0-9A-Za-z]|$)", f.replace(os.sep, "/")))
 
 
+FB_REELS_MAX_SECONDS = 90   # Facebook Reels length limit: check current Meta docs
+FB_TRIM_FADE = 0.5          # seconds of audio fade-out at the cut
+FB_TRIM_AFTER_VO = 0.05     # the cut lands this long after the last voiceover word
+FB_TRIM_MARGIN = 0.1        # without a voiceover end: cut this far inside the limit
+
 COVER_SHARE = 0.45   # default cover: the action, not the opening shot that every episode shares
 
 
@@ -393,6 +402,48 @@ def video_duration(f):
         return float(out)
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
+
+
+def fb_over_limit(duration, limit=None):
+    """True when a video of `duration` seconds is longer than the Facebook Reels limit."""
+    return bool(duration) and duration > (limit or FB_REELS_MAX_SECONDS)
+
+
+def fb_trim_point(ep, duration, at=None, limit=None):
+    """Where the Facebook copy ends, in seconds: `at` (--fb-trim-at), else vo_end + 0.05, else the limit - 0.1.
+    Never beyond the limit or the video itself."""
+    limit = limit or FB_REELS_MAX_SECONDS
+    ceiling = min(limit, duration or limit)
+    if at is not None:
+        cut = float(at)
+    elif ep.get("vo_end") is not None:
+        cut = float(ep["vo_end"]) + FB_TRIM_AFTER_VO
+    else:
+        excess = max(0.0, (duration or limit) - limit)
+        cut = (duration or limit) - excess - FB_TRIM_MARGIN   # = the limit - 0.1 for an over-long video
+    if cut > ceiling:
+        print(f"facebook: trim point {cut:.2f}s is beyond the {ceiling:g}s limit, cutting at {ceiling - FB_TRIM_MARGIN:.2f}s")
+        cut = ceiling - FB_TRIM_MARGIN
+    return round(max(cut, 1.0), 2)
+
+
+def fb_trim_command(src, dst, cut):
+    fade_at = max(0.0, cut - FB_TRIM_FADE)
+    return ["ffmpeg", "-v", "error", "-y", "-i", src, "-t", f"{cut:.2f}",
+            "-af", f"afade=t=out:st={fade_at:.2f}:d={FB_TRIM_FADE}",
+            "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
+            "-movflags", "+faststart", dst]
+
+
+def trim_for_facebook(ep, ep_path, f, duration, at=None, run=None):
+    """Write the trimmed copy <ep>-assets/<ep>-fb.mp4 next to the episode assets and return its path."""
+    cut = fb_trim_point(ep, duration, at)
+    out_dir = os.path.join(os.path.dirname(os.path.abspath(ep_path)), f"{ep['id']}-assets")
+    os.makedirs(out_dir, exist_ok=True)
+    dst = os.path.join(out_dir, f"{ep['id']}-fb.mp4")
+    (run or subprocess.run)(fb_trim_command(f, dst, cut), check=True, timeout=900)
+    print(f"facebook: trimmed copy {dst} ({cut:.2f}s of {duration:.2f}s); YouTube keeps the full video")
+    return dst
 
 
 def cover_seconds(ep, duration):
@@ -506,11 +557,23 @@ def upload(a):
     if a.at:                                                  # Meta slot differs from the YouTube scheduled_at
         dt.datetime.fromisoformat(a.at).utcoffset() is not None or sys.exit("--at needs a timezone offset")
         ep["meta_scheduled_at"] = a.at
-    if a.dry_run:
-        print(json.dumps({"video": f, "scheduled_at": ep.get("scheduled_at"), "cover_at": cover_seconds(ep, video_duration(f)),
-                          "caption": caption(ep)}, indent=2, ensure_ascii=False))
-        return
     plats = channel_platforms(ch, a.only)
+    dur = video_duration(f)
+    over = "facebook" in plats and fb_over_limit(dur)
+    if over and not a.fb_trim:
+        print(f"WARNING: the video is {dur:.1f}s, longer than the Facebook Reels limit ({FB_REELS_MAX_SECONDS}s). "
+              "Facebook may reject it. Use --fb-trim (optionally --fb-trim-at SECONDS) to post a trimmed copy; "
+              "YouTube keeps the full video.")
+    if a.dry_run:
+        info = {"video": f, "scheduled_at": ep.get("scheduled_at"), "cover_at": cover_seconds(ep, dur),
+                "caption": caption(ep)}
+        if over and a.fb_trim:
+            info["fb_trim_at"] = fb_trim_point(ep, dur, a.fb_trim_at)
+        print(json.dumps(info, indent=2, ensure_ascii=False))
+        return
+    if over and a.fb_trim:
+        f = trim_for_facebook(ep, a.episode, f, dur, a.fb_trim_at)
+        ep["meta_file"] = os.path.relpath(f, root())
     for name in ("facebook", "instagram"):
         if name not in plats:
             print(f"{name}: skipped (not in channel meta.platforms)")
@@ -549,7 +612,9 @@ def due(a):
             continue
         print(f"{os.path.basename(p)}: publishing to Instagram (slot {when_utc(ep).isoformat()})", flush=True)
         ch = channel_for(p)
-        post_instagram(ep, video_file(ep, p), load_token(ch))
+        mf = ep.get("meta_file")                               # the trimmed copy made by upload --fb-trim
+        mf = os.path.join(root(), mf) if mf and not os.path.isabs(mf) else mf
+        post_instagram(ep, mf if mf and os.path.isfile(mf) else video_file(ep, p), load_token(ch))
         save(ep, p)
         last[cid] = ep["instagram_published_at"]
 
@@ -565,6 +630,8 @@ def main():
     u.add_argument("--schedule", action="store_true")
     u.add_argument("--at", help="Meta slot (ISO with offset) instead of scheduled_at, e.g. 2026-01-15T19:00:00-05:00")
     u.add_argument("--only", choices=["fb", "ig"])
+    u.add_argument("--fb-trim", action="store_true", help="post a copy trimmed to the Facebook Reels limit (YouTube untouched)")
+    u.add_argument("--fb-trim-at", type=float, help="cut the Facebook copy at this many seconds (default: vo_end + 0.05, else limit - 0.1)")
     u.add_argument("--dry-run", action="store_true")
     u.add_argument("--force", action="store_true")
     st = sub.add_parser("setup", help="Meta keys + login + pick Page + pick platforms + Instagram automatic job")

@@ -225,6 +225,23 @@ def reschedule(a):
     print(f"rescheduled: https://youtube.com/shorts/{vid}  privacy={got.get('privacyStatus')} publishAt={got.get('publishAt')}")
 
 
+def banner(a):
+    """Set the channel banner (2560 x 1440 PNG/JPG, <= 6 MB) through channelBanners.insert + channels.update (youtube scope)."""
+    from googleapiclient.discovery import build
+    from googleapiclient.http import MediaFileUpload
+    channel = channel_for(a.channel)
+    if os.path.getsize(a.image) > 6 * 1024 * 1024:
+        sys.exit("banner image is larger than 6 MB")
+    yt = build("youtube", "v3", credentials=credentials(interactive=False, channel=channel, scopes=MANAGE_SCOPES))
+    mime = "image/png" if a.image.lower().endswith(".png") else "image/jpeg"
+    url = yt.channelBanners().insert(media_body=MediaFileUpload(a.image, mimetype=mime)).execute()["url"]
+    me = yt.channels().list(part="brandingSettings", mine=True).execute()["items"][0]
+    bs = me.get("brandingSettings", {})
+    bs.setdefault("image", {})["bannerExternalUrl"] = url
+    yt.channels().update(part="brandingSettings", body={"id": me["id"], "brandingSettings": bs}).execute()
+    print(f"banner set on channel {me['id']}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -234,6 +251,9 @@ def main():
     rs = sub.add_parser("reschedule", help="set publishAt of an uploaded video to the package's scheduled_at")
     rs.add_argument("episode")
     rs.add_argument("--dry-run", action="store_true")
+    b = sub.add_parser("banner", help="set the channel banner image (needs `auth --manage`)")
+    b.add_argument("image")
+    b.add_argument("--channel", required=True, help="channels/<id>")
     u = sub.add_parser("upload")
     u.add_argument("episode")
     u.add_argument("--file")
@@ -248,6 +268,8 @@ def main():
         print(f"logged in: token saved to {token_name(channel)}")
     elif a.cmd == "reschedule":
         reschedule(a)
+    elif a.cmd == "banner":
+        banner(a)
     else:
         upload(a)
 

@@ -25,6 +25,7 @@ If the channel uses the asset library (`channels/<id>/library.json`), write char
 
 - Typography: title/banner <font, weight> · caption <font, size px> · minimum text size <px>
 - Logo, watermark, brand line: <file in `channels/<id>/brand/`, position in the frame>
+- Background world: <ONE recognisable world chosen from the channel's idea, e.g. "a toy-scale maquette of a workshop", "a cutaway room in one house", "a desk of labelled tools">. The maquette or room sits inside that world in every episode, never a generic sky, gradient, grid or void. **Swap test:** put a competitor's logo on a frame; if the background and the look still fit them, it is generic: choose a more specific world.
 - Recurring motifs: <e.g. thin diagonal lines, thin grid, circular spotlight>
 
 ## 2. Cast

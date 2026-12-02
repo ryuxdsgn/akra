@@ -20,9 +20,9 @@ LANGUAGES = {
     "en": {"wpm": WPM, "min_words": MIN_WORDS, "max_words": MAX_WORDS, "max_title": 60},
     "id": {"wpm": 125, "min_words": 62, "max_words": 125, "max_title": 70},
 }
-# Episode formats (`format` in the episode JSON). short = the default 30-60 s Short; drama = a 3-minute
-# family story. YouTube Shorts and Instagram Reels end at 180 s, so drama narration stays at 135-175 s.
-FORMATS = {"short": (30, 60), "drama": (135, 175)}
+# Episode formats (`format` in the episode JSON). short = the default 30-60 s Short; long = a Short that needs more
+# time for its story (a challenge, a how-to), up to the 3-minute limit; drama = a 3-minute family story. YouTube Shorts and Instagram Reels end at 180 s, so drama narration stays at 135-175 s.
+FORMATS = {"short": (30, 60), "long": (30, 175), "drama": (135, 175)}
 PLATFORMS = ("youtube", "facebook", "tiktok", "instagram")
 MAX_HOOK_WORDS = 10
 
@@ -617,7 +617,25 @@ def warnings(ep: dict, profile=None, previous=(), language=None) -> list:
                   for i in _legacy_shot_types(ep)]
     if not _check_fields(ep):
         notes += policy_gate(ep, profile, previous, language)[1]
+    notes += _facebook_length_warning(ep, profile)
     return notes
+
+
+def _facebook_length_warning(ep: dict, profile) -> list:
+    """Warning (never an error) when the channel posts to Facebook and the voiceover is longer than the Facebook
+    Reels limit (FB_REELS_MAX_SECONDS in meta_upload.py): the Facebook upload needs `--fb-trim`."""
+    if not isinstance(profile, dict):
+        return []
+    meta = profile.get("meta")
+    plats = (meta.get("platforms") if isinstance(meta, dict) else None) or profile.get("platforms") or []
+    vo = ep.get("vo_duration")
+    if "facebook" not in plats or isinstance(vo, bool) or not isinstance(vo, (int, float)):
+        return []
+    from meta_upload import FB_REELS_MAX_SECONDS
+    if vo <= FB_REELS_MAX_SECONDS:
+        return []
+    return [f"vo_duration {vo:g}s is over the Facebook Reels limit ({FB_REELS_MAX_SECONDS}s): upload to Facebook with "
+            "`meta_upload.py upload ... --fb-trim` (a trimmed copy; YouTube keeps the full video)"]
 
 
 def channel_warnings(profile: dict) -> list:
