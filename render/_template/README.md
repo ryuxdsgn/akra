@@ -29,7 +29,7 @@ python3 build.py && npm run check             # works straight away: every shot 
 
 ```bash
 # assets/voiceover.mp3 from ElevenLabs (channel voice)
-ffmpeg -v error -y -i assets/voiceover.mp3 -af loudnorm=I=-15:TP=-1.5:LRA=11 -ar 48000 assets/voiceover_norm.wav
+ffmpeg -v error -y -i assets/voiceover.mp3 -af loudnorm=I=-14.0:TP=-1.5:LRA=11 -ar 48000 -ac 2 assets/voiceover_norm.wav
 npx --yes hyperframes@0.9.40 transcribe assets/voiceover.mp3 --engine whisper --model small.en -l en
 mv transcript.json assets/transcript.json
 ```

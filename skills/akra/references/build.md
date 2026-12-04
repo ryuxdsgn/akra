@@ -62,6 +62,7 @@ Before starting, **load the `hyperframes` skill** (and `hyperframes-cli`, `media
   - Use it to make the voices sound like they are in the room. It is not a way to hide that a voice is synthetic.
   - Listen to the result before the build.
 - **Other TTS / manual:** save the MP3 as `render/<channel-id>/<ep-id>/assets/voiceover.mp3`, then transcribe it to get **per-word timing** (see the `media-use` skill) and save it as `assets/transcript.json`.
+- **Normalize to stereo WAV (`-ac 2`):** after TTS and optional `voice_fx.py`, normalize `voiceover.mp3` to stereo 48 kHz WAV (`ffmpeg -v error -y -i assets/voiceover.mp3 -af loudnorm=I=-14.0:TP=-1.5:LRA=11 -ar 48000 -ac 2 assets/voiceover_norm.wav`). Leaving it mono triggers a ~+3 dB mix boost in HyperFrames and can fail the `qa_render.py` loudness gate.
 - Adjust `t_start`/`t_end` in `shots[]` to the real word timing, fill `vo_duration` with the MP3 duration (ffprobe), then validate again.
 - Captions use the script text, not the whisper text; match words to timing by **position** (whisper can mishear, e.g. "used" → "use").
 
@@ -117,6 +118,8 @@ For a house-map env (id `house_*`, or a prefix listed in `library/house_map.json
   - One clear pose or gesture per story beat, triggered on a narration word (`at(shot, "word")`); deliberate stillness beats constant motion.
   - The mouth moves only while that character speaks on screen; the narrator never moves a character's mouth.
   - **IDs must be unique:** a character's id must not equal a pill/banner id (e.g. pill `{p}-dw` + character `{p}-wr`), because `fade()` on the pill would also hide the character.
+  - **GSAP + SVG `transform`:** never put a static `transform="translate(x,y) rotate(...)"` on the same `<g id="...">` targeted by a GSAP `x`/`y`/`scale` tween — GSAP overwrites the SVG `transform` attribute and shifts the element to `(0, 0)`. Put the target `id` on an outer `<g>` and the static `transform` on an inner `<g>`.
+  - **Decorative prop text (`data-layout-ignore="true"`):** mark non-UI `<text>` inside SVG props (wall signs, calendars, receipts, labels) with `data-layout-ignore="true"` so `hyperframes check` does not emit false-positive layout/overlap warnings.
   - A character does not replace the object being explained: they point at, hold or react to it.
   - If `references/` holds a `rig*.md` file, follow it for the rig API.
 - **Character timing "on twos" (optional, only with a rig that supports it; see its `rig*.md`).** Hand-drawn look: each character drawing holds for 2 frames at 30 fps while everything else stays smooth.

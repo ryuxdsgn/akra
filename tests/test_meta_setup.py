@@ -80,6 +80,16 @@ class EnvFile(unittest.TestCase):
             self.assertTrue(mu.has_env("META_APP_SECRET", d))
             self.assertFalse(mu.has_env("META_NOPE", d))
 
+    def test_oauth_redirect_uri_override(self):
+        d = make_root()
+        with mock.patch.object(mu, "root", return_value=d), mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(mu.oauth_redirect_uri(), mu.REDIRECT)
+            mu.set_env("META_REDIRECT_URI", "https://example.com/callback", d)
+            self.assertEqual(mu.oauth_redirect_uri(), "https://example.com/callback")
+        with mock.patch.object(mu, "root", return_value=d), \
+             mock.patch.dict(os.environ, {"META_REDIRECT_URI": "http://localhost:9999/"}, clear=True):
+            self.assertEqual(mu.oauth_redirect_uri(), "http://localhost:9999/")
+
 
 class ApplyChannel(unittest.TestCase):
     def test_writes_page_ig_and_platforms(self):

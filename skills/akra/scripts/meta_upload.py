@@ -121,9 +121,14 @@ def api(method, path, **params):
 
 
 # ---- auth ----------------------------------------------------------------------------------------------
+def oauth_redirect_uri():
+    return env("META_REDIRECT_URI") if has_env("META_REDIRECT_URI") else REDIRECT
+
+
 def oauth_pages():
     """Browser Facebook Login -> the Pages this login manages, each with its linked Instagram username."""
     app_id, secret = env("META_APP_ID"), env("META_APP_SECRET")
+    redir = oauth_redirect_uri()
     state, got = secrets.token_urlsafe(16), {}
 
     class H(http.server.BaseHTTPRequestHandler):
@@ -140,7 +145,7 @@ def oauth_pages():
             pass
 
     url = "https://www.facebook.com/v23.0/dialog/oauth?" + urllib.parse.urlencode(
-        {"client_id": app_id, "redirect_uri": REDIRECT, "state": state, "scope": ",".join(SCOPES), "response_type": "code"})
+        {"client_id": app_id, "redirect_uri": redir, "state": state, "scope": ",".join(SCOPES), "response_type": "code"})
     srv = http.server.HTTPServer(("localhost", PORT), H)
     print("Facebook login (Page admin) in the browser...", flush=True)
     print("LOGIN_URL " + url, flush=True)
@@ -152,7 +157,7 @@ def oauth_pages():
         sys.exit("state mismatch: login cancelled")
     if "code" not in got:
         sys.exit(f"login failed: {got.get('error_description') or got}")
-    short = api("GET", "oauth/access_token", client_id=app_id, client_secret=secret, redirect_uri=REDIRECT, code=got["code"])
+    short = api("GET", "oauth/access_token", client_id=app_id, client_secret=secret, redirect_uri=redir, code=got["code"])
     long_ = api("GET", "oauth/access_token", grant_type="fb_exchange_token", client_id=app_id, client_secret=secret,
                 fb_exchange_token=short["access_token"])
     pages = api("GET", "me/accounts", access_token=long_["access_token"], fields="id,name,access_token,instagram_business_account")
