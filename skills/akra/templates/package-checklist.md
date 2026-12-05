@@ -8,11 +8,17 @@ A fill-in sheet for the `package` mode (`references/package-qa.md`). Fill it aft
 - [ ] The user watched and approved this render on <YYYY-MM-DD> → `status: "edited"`, `approved_on`
 
 ## 1. Title (channel language)
-- Candidates (≤ 60 characters for `en`, ≤ 70 for `id`; main keyword included; no exaggeration):
-  1. <…> (<n> chars)
-  2. <…> (<n> chars)
-  3. <…> (<n> chars)
-- **Chosen:** <…> · the video really answers it: [ ]
+- Candidates (5 distinct psychological angles: question, real mechanism/reason, warning/consequence, curiosity/promise, search-friendly direct; ≤ 60 characters for `en`, ≤ 70 for `id`; 100% faithful to the script):
+  1. <question angle> (<n> chars)
+  2. <mechanism/reason angle> (<n> chars)
+  3. <warning/consequence angle> (<n> chars)
+  4. <curiosity/promise angle> (<n> chars)
+  5. <search-friendly direct angle> (<n> chars)
+- **Chosen:** <…> · the video really answers it: [ ] · avoids repeating cover text verbatim: [ ]
+
+## 1b. High-CTR Publishing Kit (`render/<channel-id>/<ep-id>/publishing/`)
+- [ ] **Thumbnail / cover (`thumbnail.png` 1280×720 or `cover.png`):** visually inspected after generation (style match, phone-size legibility, contrast, safe zones, zero anatomy/text defects)
+- [ ] **`metadata.md`:** documents 5 title variants + winner, paste-ready description & tags, 1 genuine discussion pinned comment, and license status (`checked` / `pending` / `not applicable`) for visuals, voice, music, and SFX
 
 ## 2. Description
 ```

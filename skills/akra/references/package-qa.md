@@ -7,6 +7,17 @@ Fill-in sheet for every step below: `templates/package-checklist.md`.
 - **Description:** 1–3 sentences that add context, one source line ("Source: ..."), the credit line (`Music: ...` / `Musik: ...`, voice, footage), the disclaimer on a `sensitive_topic` channel, and hashtags at the end.
 - **Hashtags:** 3–5, each `#word` without spaces. Always include `#shorts`, plus 2–4 niche hashtags.
 
+## High-CTR Publishing Kit (required before YouTube upload)
+Run this step automatically in the `package` mode **before asking the user for upload approval** on every new YouTube episode. Save the deliverables in `render/<channel-id>/<ep-id>/publishing/` (`metadata.md` plus `thumbnail.png` or `cover.png`):
+
+1. **Thumbnail / cover image:** create an image matching the episode's approved visual style, subject, and core conflict (default landscape **16:9 1280×720** `thumbnail.png`, or **9:16** `cover.png` when targeting a vertical Shorts frame). Visually inspect the rendered file for visual/anatomy errors, style match, mobile-screen legibility, safe zones, and contrast. *(Technical note: YouTube Data API v3 does not support uploading a separate custom thumbnail for Shorts, so this asset serves as the visual cover target / manual Studio reference.)*
+2. **5 title variants:** draft 5 distinct psychological angles (**question**, **real mechanism/reason**, **warning/consequence**, **curiosity/promise**, **search-friendly direct**), staying 100% faithful to the actual script (no invented numbers or unverified claims). Pick the winner (`≤ 60` chars `en` or `≤ 70` chars `id`, avoiding verbatim overlap with the thumbnail text) and verify with `scripts/validate_episode.py`.
+3. **Description & SEO:** prepare the paste-ready description block (added context, sources, credits, and hashtags) plus relevant tags. Include timestamps/chapters only if verified against the final cut, keeping optional notes outside the paste-ready block.
+4. **Pinned comment:** write 1 genuine discussion question tied to the episode's central conflict or takeaway (no generic subscribe begging).
+5. **Pre-publish checklist:** record mobile-screen legibility/safe-zone and contrast review of the actual thumbnail file, script–title–cover alignment, timestamp accuracy (if used), and license status (`checked` / `pending` / `not applicable`) for visuals, voice, music, and SFX.
+
+Fixed boundaries always apply: **never upload without explicit per-episode user approval**, upload only via `scripts/youtube_upload.py` / `scripts/meta_upload.py`, and never commit `channels/` or `render/*/ep-*`.
+
 ## Audio
 - **Voiceover:** already made in the `build` mode (Kokoro or another commercially licensed TTS). Make sure the description carries the voice credit if the license asks for or recommends it (e.g. `Voice: Kokoro-82M (hexgrad, Apache-2.0)`).
 - **Music** (`music_source`):
